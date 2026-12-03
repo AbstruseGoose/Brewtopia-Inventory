@@ -5,8 +5,15 @@
   <title>Brewtopia Inventory</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-  <!-- Quagga2 for barcode scanning -->
-  <script src="https://cdn.jsdelivr.net/npm/@ericblade/quagga2/dist/quagga.min.js"></script>
+  <meta name="theme-color" content="#0d1117">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Inventory">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <!-- Quagga2 for camera barcode scanning (version pinned + integrity-checked) -->
+  <script src="https://cdn.jsdelivr.net/npm/@ericblade/quagga2@1.14.1/dist/quagga.min.js" integrity="sha384-t/4CNXFSIvu2mOmE/qwy0mXUHS+w5FiulDdOKmAYZJoHoCxon/LRAoTe8V5NHU42" crossorigin="anonymous"></script>
 
   <style>
     :root {
@@ -403,6 +410,48 @@
       gap: 8px;
       margin-top: 6px;
     }
+
+    .stock-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+    .stock-chip {
+      font-size: 11px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      border: 1px solid #30363d;
+      background: #010409;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+    .loc-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 8px;
+    }
+    .receive-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 3px 0;
+    }
+    .link-btn {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 13px;
+      padding: 2px 6px;
+    }
+    .link-btn:hover { color: #f97373; }
+    .sync-badge.warn { color: #fbbf24; }
+    .sync-badge.ok { color: #4ade80; }
+    .sync-badge.error { color: #f97373; }
+
+    @media (max-width: 600px) {
+      body { padding: 10px; }
+      .col-brand, .col-upc { display: none; }
+      .move-fields > * { flex: 1 1 100%; }
+      th, td { padding: 6px 3px; }
+    }
   </style>
 </head>
 <body>
@@ -411,15 +460,19 @@
   <!-- LOGIN -->
   <div id="loginCard" class="card">
     <h1>Brewtopia Inventory</h1>
-    <p class="small-text">
-      Simple, color-coded inventory for the shop. Protected with a PIN so only staff can change counts.
+    <p class="small-text" id="loginIntro">
+      Color-coded inventory for the shop. Protected with a PIN so only staff can change counts.
     </p>
-    <label for="pinInput">PIN</label>
-    <input id="pinInput" type="password" inputmode="numeric" maxlength="6" placeholder="Enter PIN" />
+    <label for="pinInput" id="pinLabel">PIN</label>
+    <input id="pinInput" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="Enter PIN" />
+    <div id="pinConfirmWrapper" class="hidden">
+      <label for="pinConfirmInput">Confirm PIN</label>
+      <input id="pinConfirmInput" type="password" inputmode="numeric" autocomplete="off" maxlength="8" placeholder="Re-enter PIN" />
+    </div>
     <button id="loginBtn" class="btn">Unlock</button>
     <div id="loginStatus" class="status"></div>
     <p class="small-text" style="margin-top:10px;">
-      Data is stored locally on this device and persists until you clear it. You can export or download a copy anytime.
+      Data is stored on this device. Set up Google Sheets sync to share counts between devices.
     </p>
   </div>
 
@@ -434,8 +487,8 @@
           </p>
         </div>
         <div style="flex:1;text-align:right;">
-          <div class="small-text muted">Session</div>
-          <div class="small-text" id="sessionInfo">PIN OK</div>
+          <div class="small-text muted">Sync</div>
+          <div class="small-text sync-badge" id="sessionInfo">Local only</div>
           <button id="lockBtn" class="btn secondary" style="margin-top:6px;padding:5px 11px;font-size:12px;">Lock</button>
         </div>
       </div>
@@ -446,18 +499,16 @@
         <button class="btn secondary" id="btnMove">🔄 Move Item</button>
         <button class="btn secondary" id="btnInventory">📋 Inventory</button>
         <button class="btn secondary" id="btnExport">🖨️ Export / Print</button>
-        <button class="btn secondary" id="btnExportHtml">💾 Download HTML</button>
-        <button class="btn secondary" id="btnImport">📥 Import HTML</button>
+        <button class="btn secondary" id="btnExportHtml">💾 Download Backup</button>
+        <button class="btn secondary" id="btnImport">📥 Restore Backup</button>
         <button class="btn secondary" id="btnSheetsConfig">⚙️ Google Sheets</button>
-        <button class="btn secondary" id="btnPushToSheets">☁️ Push to Sheets</button>
-        <button class="btn secondary" id="btnPullFromSheets">📥 Pull from Sheets</button>
+        <button class="btn secondary" id="btnSyncNow">☁️ Sync Now</button>
       </div>
 
-      <!-- hidden file input for import -->
       <input type="file" id="importFileInput" accept=".html,.htm,text/html" class="hidden">
 
       <div class="pill-row">
-        <span class="pill">🟢 Above par</span>
+        <span class="pill">🟢 At/above par</span>
         <span class="pill">🟡 Below par</span>
         <span class="pill">🔴 Out of stock</span>
         <span class="pill">🎨 Pastel tags by category</span>
@@ -470,19 +521,13 @@
     <div id="receiveCard" class="card hidden">
       <h3>Receive Stock (Bulk Scan)</h3>
       <p class="small-text">
-        As new bottles/cases arrive, scan each once. Unknown barcodes will prompt you to describe the item.
+        Scan each bottle/case once as it arrives, then tap <strong>Apply to Inventory</strong>. Unknown barcodes prompt you to describe the item.
       </p>
 
       <div style="margin-bottom:12px;">
-        <label style="font-weight:500;margin-bottom:4px;">Receiving Location</label>
-        <select id="receiveLocationSelect" style="width:100%;padding:10px;border-radius:8px;border:1px solid var(--border-subtle);background:var(--bg-card);color:var(--text-primary);font-size:14px;">
-          <option value="Coffee Shop">Coffee Shop</option>
-          <option value="Office Stock" selected>Office Stock</option>
-          <option value="Camper Caboose">Camper Caboose</option>
-        </select>
-        <p class="small-text" style="margin-top:4px;color:var(--text-muted);">
-          New items will be assigned to this location
-        </p>
+        <label style="font-weight:500;margin-bottom:4px;">Receiving Into</label>
+        <select id="receiveLocationSelect" class="loc-select"></select>
+        <p class="small-text" style="margin-top:4px;">Scanned items are added to this location.</p>
       </div>
 
       <div class="flex-row">
@@ -491,32 +536,30 @@
         <button class="btn secondary" id="toggleReceiveTorchBtn" disabled>Flash</button>
       </div>
       <div id="receiveVideoWrapper" class="video-wrapper hidden">
-        <!-- Quagga injects video/canvas here -->
         <div class="scan-overlay"></div>
       </div>
 
-      <div class="scan-hint">
-        No camera? Use a handheld barcode scanner or type UPC:
-      </div>
+      <div class="scan-hint">No camera? Use a handheld barcode scanner or type UPC:</div>
       <div class="flex-row">
-        <input id="receiveManualUpc" type="text" placeholder="Scan or type UPC" />
+        <input id="receiveManualUpc" type="text" inputmode="numeric" autocomplete="off" placeholder="Scan or type UPC" />
         <button class="btn secondary" id="receiveClearBtn" style="flex:0 0 auto;padding:9px 12px;">✕</button>
         <button class="btn secondary" id="receiveManualBtn">Add</button>
       </div>
 
-      <div class="scan-hint" style="margin-top:16px;">
-        Or search existing items by name to add manually:
-      </div>
+      <div class="scan-hint" style="margin-top:16px;">Or search existing items by name to add manually:</div>
       <div class="flex-row">
-        <input id="receiveSearchInput" type="text" placeholder="Search by item name, brand, or category" />
+        <input id="receiveSearchInput" type="text" autocomplete="off" placeholder="Search by item name, brand, or category" />
         <button class="btn secondary" id="receiveSearchClearBtn" style="flex:0 0 auto;padding:9px 12px;">✕</button>
       </div>
       <div id="receiveSearchResults" class="search-results hidden"></div>
 
       <div class="card-soft" style="margin-top:10px;">
-        <div class="muted-label">Scanned this session</div>
+        <div class="muted-label">Scanned this session (not saved until applied)</div>
         <div id="receiveList" class="small-text">No items scanned yet.</div>
-        <button class="btn" id="receiveApplyBtn" style="margin-top:10px;" disabled>Apply to Inventory</button>
+        <div class="flex-row" style="margin-top:10px;">
+          <button class="btn" id="receiveApplyBtn" disabled>Apply to Inventory</button>
+          <button class="btn secondary" id="receiveClearListBtn" disabled style="flex:0 0 auto;">Clear List</button>
+        </div>
         <div id="receiveStatus" class="status"></div>
       </div>
     </div>
@@ -525,20 +568,13 @@
     <div id="useCard" class="card hidden">
       <h3>Use Item (Scan Out)</h3>
       <p class="small-text">
-        When you finish a bottle or container, scan it before tossing. Each scan subtracts 1 from inventory.
+        When you finish a bottle or container, scan it before tossing. Each scan subtracts 1 from the selected location.
       </p>
 
       <div style="margin-bottom:12px;">
-        <label style="font-weight:500;margin-bottom:4px;">Using From Location</label>
-        <select id="useLocationSelect" style="width:100%;padding:10px;border-radius:8px;border:1px solid var(--border-subtle);background:var(--bg-card);color:var(--text-primary);font-size:14px;">
-          <option value="">All Locations</option>
-          <option value="Coffee Shop">Coffee Shop</option>
-          <option value="Office Stock">Office Stock</option>
-          <option value="Camper Caboose">Camper Caboose</option>
-        </select>
-        <p class="small-text" style="margin-top:4px;color:var(--text-muted);">
-          Select location to use items from (or leave as "All Locations")
-        </p>
+        <label style="font-weight:500;margin-bottom:4px;">Using From</label>
+        <select id="useLocationSelect" class="loc-select" data-all="Any location (auto)"></select>
+        <p class="small-text" style="margin-top:4px;">"Any location" takes from the first location that has it (Coffee Shop first).</p>
       </div>
 
       <div class="flex-row">
@@ -547,15 +583,12 @@
         <button class="btn secondary" id="toggleUseTorchBtn" disabled>Flash</button>
       </div>
       <div id="useVideoWrapper" class="video-wrapper hidden">
-        <!-- Quagga injects video/canvas here -->
         <div class="scan-overlay"></div>
       </div>
 
-      <div class="scan-hint">
-        Or use a handheld scanner / type UPC:
-      </div>
+      <div class="scan-hint">Or use a handheld scanner / type UPC:</div>
       <div class="flex-row">
-        <input id="useManualUpc" type="text" placeholder="Scan or type UPC" />
+        <input id="useManualUpc" type="text" inputmode="numeric" autocomplete="off" placeholder="Scan or type UPC" />
         <button class="btn secondary" id="useClearBtn" style="flex:0 0 auto;padding:9px 12px;">✕</button>
         <button class="btn secondary" id="useManualBtn">Use 1</button>
       </div>
@@ -566,9 +599,7 @@
     <!-- MOVE ITEM -->
     <div id="moveCard" class="card hidden">
       <h3>Move Item Between Locations</h3>
-      <p class="small-text">
-        Transfer items between stock rooms. Scan an item or enter UPC, select destination, and specify quantity to move.
-      </p>
+      <p class="small-text">Scan an item or enter its UPC, then choose where it's coming from, where it's going, and how many.</p>
 
       <div class="flex-row">
         <button class="btn" id="startMoveScanBtn">🎥 Camera Scan</button>
@@ -576,15 +607,12 @@
         <button class="btn secondary" id="toggleMoveTorchBtn" disabled>Flash</button>
       </div>
       <div id="moveVideoWrapper" class="video-wrapper hidden">
-        <!-- Quagga injects video/canvas here -->
         <div class="scan-overlay"></div>
       </div>
 
-      <div class="scan-hint">
-        Or use a handheld scanner / type UPC:
-      </div>
+      <div class="scan-hint">Or use a handheld scanner / type UPC:</div>
       <div class="flex-row">
-        <input id="moveManualUpc" type="text" placeholder="Scan or type UPC" />
+        <input id="moveManualUpc" type="text" inputmode="numeric" autocomplete="off" placeholder="Scan or type UPC" />
         <button class="btn secondary" id="moveClearBtn" style="flex:0 0 auto;padding:9px 12px;">✕</button>
         <button class="btn secondary" id="moveLookupBtn">Lookup</button>
       </div>
@@ -593,19 +621,18 @@
         <div class="muted-label">Item to Move</div>
         <div id="moveItemName" class="small-text" style="font-weight:600;margin:4px 0;"></div>
         <div id="moveItemLocation" class="small-text" style="margin:4px 0;"></div>
-        
-        <div class="flex-row" style="margin-top:10px;">
+
+        <div class="flex-row move-fields" style="margin-top:10px;">
           <div>
-            <label>Move to Location</label>
-            <select id="moveToLocation" style="margin-top:4px;">
-              <option value="">-- Select Destination --</option>
-              <option value="Coffee Shop">Coffee Shop</option>
-              <option value="Office Stock">Office Stock</option>
-              <option value="Camper Caboose">Camper Caboose</option>
-            </select>
+            <label>From</label>
+            <select id="moveFromLocation" style="margin-top:4px;"></select>
           </div>
           <div>
-            <label>Quantity to Move</label>
+            <label>To</label>
+            <select id="moveToLocation" class="loc-select" data-all="-- Select Destination --" style="margin-top:4px;"></select>
+          </div>
+          <div>
+            <label id="moveQtyLabel">Quantity</label>
             <input id="moveQuantity" type="number" min="1" placeholder="Qty" style="margin-top:4px;" />
           </div>
         </div>
@@ -620,32 +647,25 @@
     <div id="inventoryCard" class="card hidden">
       <h3>Inventory Levels</h3>
       <div class="inventory-toolbar">
-        <input id="invSearch" type="text" placeholder="Search by name, brand, category, location, or UPC" />
-        <select id="locationFilter" style="margin-left:8px;padding:8px;border-radius:8px;border:1px solid var(--border-subtle);background:var(--bg-card);color:var(--text-primary);">
-          <option value="">All Locations</option>
-          <option value="Coffee Shop">Coffee Shop</option>
-          <option value="Office Stock">Office Stock</option>
-          <option value="Camper Caboose">Camper Caboose</option>
-        </select>
+        <input id="invSearch" type="text" autocomplete="off" placeholder="Search by name, brand, category, or UPC" />
+        <select id="locationFilter" class="loc-select" data-all="All Locations" style="margin-left:8px;"></select>
       </div>
 
-      <div id="inventoryTableWrapper" style="margin-top:8px;max-height:360px;overflow:auto;border-radius:12px;border:1px solid #21262d;">
+      <div id="inventoryTableWrapper" style="margin-top:8px;max-height:420px;overflow:auto;border-radius:12px;border:1px solid #21262d;">
         <table>
           <thead>
           <tr>
             <th>Item</th>
-            <th>Brand</th>
-            <th>Location</th>
-            <th>UPC</th>
+            <th class="col-brand">Brand</th>
+            <th>Where</th>
+            <th class="col-upc">UPC</th>
             <th>Cat.</th>
-            <th>Qty</th>
+            <th id="qtyHeader">Qty</th>
             <th>Par</th>
             <th></th>
           </tr>
           </thead>
-          <tbody id="inventoryBody">
-          <tr><td colspan="9" class="small-text">No inventory yet. Start by scanning items in “Receive Stock”.</td></tr>
-          </tbody>
+          <tbody id="inventoryBody"></tbody>
         </table>
       </div>
       <div id="inventoryStatus" class="status"></div>
@@ -679,15 +699,12 @@
 
       <div id="caseFieldsWrapper" class="hidden" style="background:rgba(47,129,247,0.08);padding:12px;border-radius:8px;margin:8px 0;border:1px solid rgba(47,129,247,0.3);">
         <div class="small-text" style="color:#38bdf8;margin-bottom:8px;">📦 Case Configuration</div>
-        
         <label>Unit UPC (that this case contains)</label>
-        <input id="modalUnitUpc" type="text" placeholder="e.g. 123456789012" />
-        
+        <input id="modalUnitUpc" type="text" inputmode="numeric" placeholder="e.g. 123456789012" />
         <label>Units Per Case</label>
         <input id="modalUnitsPerCase" type="number" min="1" placeholder="e.g. 12" />
-        
-        <p class="small-text" style="margin-top:4px;color:var(--text-muted);">
-          When this case UPC is scanned, it will add the specified number of units to the unit UPC's inventory.
+        <p class="small-text" style="margin-top:4px;">
+          Cases don't hold their own count. Scanning a case adds (or uses) that many units of the unit UPC.
         </p>
       </div>
 
@@ -699,18 +716,29 @@
         <option value="Cup">Cup</option>
         <option value="Other">Other</option>
       </select>
-      
+
       <div id="customCategoryWrapper" style="display:none; margin-top:8px;">
-        <label>New Category Name</label>
+        <label>New Category Name (optional)</label>
         <input id="modalCustomCategory" type="text" placeholder="Enter new category name" />
       </div>
 
-      <label>Location</label>
-      <select id="modalLocation">
-        <option value="Coffee Shop">Coffee Shop</option>
-        <option value="Office Stock">Office Stock</option>
-        <option value="Camper Caboose">Camper Caboose</option>
-      </select>
+      <!-- Create mode: how many are being received right now -->
+      <div id="createQtyWrapper" class="flex-row">
+        <div>
+          <label>Receiving into</label>
+          <select id="modalReceiveLocation" class="loc-select"></select>
+        </div>
+        <div>
+          <label id="createQtyLabel">Quantity received now</label>
+          <input id="modalQty" type="number" min="0" step="1" placeholder="e.g. 1" />
+        </div>
+      </div>
+
+      <!-- Edit mode: count per location -->
+      <div id="editStockWrapper" class="hidden">
+        <label>Count on hand by location</label>
+        <div id="editStockGrid" class="loc-grid"></div>
+      </div>
 
       <label>Brand</label>
       <input id="modalBrand" type="text" placeholder="e.g. Torani, Monin, etc." />
@@ -723,38 +751,32 @@
 
       <div class="flex-row">
         <div>
-          <label>Par level (target qty)</label>
-          <input id="modalPar" type="number" min="0" placeholder="e.g. 6" />
+          <label>Par level (target qty, all locations)</label>
+          <input id="modalPar" type="number" min="0" step="1" placeholder="e.g. 6" />
         </div>
-        <div id="qtyFieldWrapper">
-          <label>Quantity</label>
-          <input id="modalQty" type="number" min="0" placeholder="e.g. 1" />
-          <p class="small-text" style="margin-top:2px;color:var(--text-muted);" id="qtyFieldHint">
-            Initial quantity for this item
-          </p>
+        <div>
+          <label>Reorder at (qty)</label>
+          <input id="modalReorder" type="number" min="0" step="1" placeholder="Alert at qty" />
         </div>
       </div>
 
       <div class="flex-row">
         <div>
-          <label>Reorder threshold</label>
-          <input id="modalReorder" type="number" min="0" placeholder="Alert at qty" />
-        </div>
-        <div>
           <label>Cost per unit ($)</label>
           <input id="modalCost" type="number" min="0" step="0.01" placeholder="e.g. 12.99" />
         </div>
+        <div>
+          <label>Supplier / Vendor</label>
+          <input id="modalSupplier" type="text" placeholder="e.g. Restaurant Depot" />
+        </div>
       </div>
-
-      <label>Supplier / Vendor</label>
-      <input id="modalSupplier" type="text" placeholder="e.g. Restaurant Depot, Sysco" />
 
       <label>Serving size</label>
       <input id="modalServing" type="text" placeholder="e.g. 2 tbsp, 1 oz pump" />
 
       <div style="margin-top:12px;">
         <label style="display:flex; align-items:center; gap:8px; cursor:pointer;">
-          <input id="modalSugarFree" type="checkbox" />
+          <input id="modalSugarFree" type="checkbox" style="width:auto;margin:0;" />
           <span>Sugar Free</span>
         </label>
       </div>
@@ -785,498 +807,131 @@
         <button id="sheetsModalCloseBtn" class="btn secondary" style="padding:4px 10px;font-size:11px;">✕</button>
       </div>
       <div class="modal-content">
-        <p class="small-text">Configure Google Apps Script Web App URL to sync your inventory data.</p>
-        
-        <label>Apps Script Web App URL</label>
-        <input id="sheetsScriptUrl" type="text" placeholder="https://script.google.com/macros/s/.../exec" />
-        <p class="small-text" style="margin-top:4px;color:var(--text-muted);">
-          Deploy your Apps Script as a web app and paste the URL here. See README for setup instructions.
+        <p class="small-text">
+          Every device that points at the same Sheet shares one set of counts. Setup steps are in the README
+          (paste <code>apps-script/Code.gs</code> into the Sheet's Apps Script editor and deploy it as a web app).
         </p>
+
+        <label>Apps Script Web App URL</label>
+        <input id="sheetsScriptUrl" type="text" autocomplete="off" placeholder="https://script.google.com/macros/s/.../exec" />
+
+        <label>Sync key</label>
+        <input id="sheetsSyncKey" type="password" autocomplete="off" placeholder="Same value as SYNC_KEY in Script Properties" />
 
         <div id="sheetsConfigStatus" class="status"></div>
       </div>
 
       <div class="modal-actions" style="padding:6px 18px 14px;border-top:1px solid rgba(48,54,61,0.5);">
-        <button id="sheetsClearBtn" class="btn danger">Clear Config</button>
+        <button id="sheetsClearBtn" class="btn danger">Disconnect</button>
         <div style="flex:1;"></div>
         <button id="sheetsConfigCancelBtn" class="btn secondary">Cancel</button>
-        <button id="sheetsConfigSaveBtn" class="btn">Save</button>
+        <button id="sheetsConfigSaveBtn" class="btn">Save &amp; Sync</button>
       </div>
     </div>
   </div>
 
 </div>
 
-<audio id="beepSound">
-  <source src="data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAESsAACJWAAACABAAZGF0YRAAAAAA" type="audio/wav">
-</audio>
-
 <script>
   /***************
    * CONFIG
    ***************/
-  const PIN = "6251";
-  const STORAGE_KEY = "brewtopia_inventory_v1";
+  const LOCATIONS = ["Coffee Shop", "Office Stock", "Camper Caboose"];
+  const STANDARD_CATEGORIES = ["Syrup", "Milk", "Topping", "Cup", "Other"];
+  const STORAGE_KEY = "brewtopia_inventory_v1";      // same key as before; payload is migrated in place
+  const PIN_KEY = "brewtopia_pin_hash";
+  const SESSION_KEY = "brewtopia_unlocked";
   const SHEETS_CONFIG_KEY = "brewtopia_sheets_config";
-  
-  // Google Sheets Configuration (stored in localStorage)
-  let sheetsConfig = {
-    scriptUrl: ""
-  };
+  const SYNC_STATE_KEY = "brewtopia_sync_state";
+  const DEVICE_KEY = "brewtopia_device_id";
+  const CAMERA_COOLDOWN_MS = 2500;   // same barcode must leave the camera this long before it counts again
+  const AUTO_SYNC_DELAY_MS = 2500;
+  const BACKGROUND_SYNC_MS = 120000;
 
   /***************
    * STATE
    ***************/
-  let inventory = {};        // upc -> item
-  let receiveScans = {};     // upc -> count (current session)
-  let modalMode = "create";  // or "edit"
+  let inventory = {};        // upc -> item (item.stock = { location: qty })
+  let receiveScans = {};     // "location|upc" -> { upc, loc, count }
+  let modalMode = "create";
   let modalUpcCurrent = null;
-  let currentMoveUpc = null; // UPC of item being moved
+  let currentMove = null;    // { upc, unitsPerCase, label }
 
-  // Quagga state
-  let currentScanMode = null; // "receive" | "use" | "move" | null
+  let sheetsConfig = { scriptUrl: "", syncKey: "" };
+  let syncState = { lastSync: null, pendingOps: [], dirty: [], deletes: [] };
+  let deviceId = "";
+  let syncTimer = null;
+  let syncInFlight = false;
+  let syncQueued = false;
+  let lastSyncError = "";
+
+  let currentScanMode = null;
   let quaggaInitialized = false;
-
-  // Torch
+  let quaggaHandlerAttached = false;
   let torchOn = false;
-
-  // Debounce
-  let lastScanCode = null;
-  let lastScanTime = 0;
-
-  // Audio for beep
-  let audioCtx = null;
+  const lastSeenCode = {};   // code -> timestamp of last camera detection
 
   /***************
    * ELEMENTS
    ***************/
   const $ = (id) => document.getElementById(id);
-
-  const loginCard = $("loginCard");
-  const mainArea = $("mainArea");
-  const pinInput = $("pinInput");
-  const loginBtn = $("loginBtn");
-  const loginStatus = $("loginStatus");
-  const lockBtn = $("lockBtn");
-  const globalStatus = $("globalStatus");
-  const sessionInfo = $("sessionInfo");
-  const summaryLine = $("summaryLine");
-
-  const btnReceive = $("btnReceive");
-  const btnUse = $("btnUse");
-  const btnMove = $("btnMove");
-  const btnInventory = $("btnInventory");
-  const btnExport = $("btnExport");
-  const btnExportHtml = $("btnExportHtml");
-  const btnImport = $("btnImport");
-  const btnSheetsConfig = $("btnSheetsConfig");
-  const btnPushToSheets = $("btnPushToSheets");
-  const btnPullFromSheets = $("btnPullFromSheets");
-  const importFileInput = $("importFileInput");
-
-  const receiveCard = $("receiveCard");
-  const useCard = $("useCard");
-  const moveCard = $("moveCard");
-  const inventoryCard = $("inventoryCard");
-
-  const receiveLocationSelect = $("receiveLocationSelect");
-  const startReceiveScanBtn = $("startReceiveScanBtn");
-  const stopReceiveScanBtn = $("stopReceiveScanBtn");
-  const toggleReceiveTorchBtn = $("toggleReceiveTorchBtn");
-  const receiveVideoWrapper = $("receiveVideoWrapper");
-  const receiveManualUpc = $("receiveManualUpc");
-  const receiveManualBtn = $("receiveManualBtn");
-  const receiveList = $("receiveList");
-  const receiveApplyBtn = $("receiveApplyBtn");
-  const receiveStatus = $("receiveStatus");
-  const receiveSearchInput = $("receiveSearchInput");
-  const receiveSearchResults = $("receiveSearchResults");
-  const receiveSearchClearBtn = $("receiveSearchClearBtn");
-
-  const useLocationSelect = $("useLocationSelect");
-  const startUseScanBtn = $("startUseScanBtn");
-  const stopUseScanBtn = $("stopUseScanBtn");
-  const toggleUseTorchBtn = $("toggleUseTorchBtn");
-  const useVideoWrapper = $("useVideoWrapper");
-  const useManualUpc = $("useManualUpc");
-  const useManualBtn = $("useManualBtn");
-  const useStatus = $("useStatus");
-
-  const startMoveScanBtn = $("startMoveScanBtn");
-  const stopMoveScanBtn = $("stopMoveScanBtn");
-  const toggleMoveTorchBtn = $("toggleMoveTorchBtn");
-  const moveVideoWrapper = $("moveVideoWrapper");
-  const moveManualUpc = $("moveManualUpc");
-  const moveLookupBtn = $("moveLookupBtn");
-  const moveItemInfo = $("moveItemInfo");
-  const moveItemName = $("moveItemName");
-  const moveItemLocation = $("moveItemLocation");
-  const moveToLocation = $("moveToLocation");
-  const moveQuantity = $("moveQuantity");
-  const moveExecuteBtn = $("moveExecuteBtn");
-  const moveStatus = $("moveStatus");
-
-  const invSearch = $("invSearch");
-  const locationFilter = $("locationFilter");
-  const inventoryBody = $("inventoryBody");
-  const inventoryStatus = $("inventoryStatus");
-
-  const itemModalBackdrop = $("itemModalBackdrop");
-  const modalModeLabel = $("modalModeLabel");
-  const modalTitle = $("modalTitle");
-  const modalSubtitle = $("modalSubtitle");
-  const modalUpc = $("modalUpc");
-  const modalName = $("modalName");
-  const modalType = $("modalType");
-  const modalUnitUpc = $("modalUnitUpc");
-  const modalUnitsPerCase = $("modalUnitsPerCase");
-  const modalCategory = $("modalCategory");
-  const customCategoryWrapper = $("customCategoryWrapper");
-  const modalCustomCategory = $("modalCustomCategory");
-  const modalLocation = $("modalLocation");
-  const modalBrand = $("modalBrand");
-  const modalSize = $("modalSize");
-  const modalUnit = $("modalUnit");
-  const modalPar = $("modalPar");
-  const modalQty = $("modalQty");
-  const modalReorder = $("modalReorder");
-  const modalCost = $("modalCost");
-  const modalSupplier = $("modalSupplier");
-  const modalServing = $("modalServing");
-  const modalSugarFree = $("modalSugarFree");
-  const modalNotes = $("modalNotes");
-  const modalSaveBtn = $("modalSaveBtn");
-  const modalCancelBtn = $("modalCancelBtn");
-  const modalCloseBtn = $("modalCloseBtn");
-  const modalDeleteBtn = $("modalDeleteBtn");
-  const modalStatus = $("modalStatus");
-
-  const sheetsModalBackdrop = $("sheetsModalBackdrop");
-  const sheetsScriptUrl = $("sheetsScriptUrl");
-  const sheetsConfigSaveBtn = $("sheetsConfigSaveBtn");
-  const sheetsConfigCancelBtn = $("sheetsConfigCancelBtn");
-  const sheetsModalCloseBtn = $("sheetsModalCloseBtn");
-  const sheetsClearBtn = $("sheetsClearBtn");
-  const sheetsConfigStatus = $("sheetsConfigStatus");
+  const el = {};
+  [
+    "loginCard","loginIntro","pinLabel","pinInput","pinConfirmWrapper","pinConfirmInput","loginBtn","loginStatus",
+    "mainArea","lockBtn","globalStatus","sessionInfo","summaryLine",
+    "btnReceive","btnUse","btnMove","btnInventory","btnExport","btnExportHtml","btnImport","btnSheetsConfig","btnSyncNow","importFileInput",
+    "receiveCard","useCard","moveCard","inventoryCard",
+    "receiveLocationSelect","startReceiveScanBtn","stopReceiveScanBtn","toggleReceiveTorchBtn","receiveVideoWrapper",
+    "receiveManualUpc","receiveManualBtn","receiveClearBtn","receiveList","receiveApplyBtn","receiveClearListBtn","receiveStatus",
+    "receiveSearchInput","receiveSearchResults","receiveSearchClearBtn",
+    "useLocationSelect","startUseScanBtn","stopUseScanBtn","toggleUseTorchBtn","useVideoWrapper","useManualUpc","useManualBtn","useClearBtn","useStatus",
+    "startMoveScanBtn","stopMoveScanBtn","toggleMoveTorchBtn","moveVideoWrapper","moveManualUpc","moveLookupBtn","moveClearBtn",
+    "moveItemInfo","moveItemName","moveItemLocation","moveFromLocation","moveToLocation","moveQuantity","moveQtyLabel","moveExecuteBtn","moveStatus",
+    "invSearch","locationFilter","inventoryBody","inventoryStatus","qtyHeader",
+    "itemModalBackdrop","modalModeLabel","modalTitle","modalSubtitle","modalUpc","modalName","modalType","caseFieldsWrapper",
+    "modalUnitUpc","modalUnitsPerCase","modalCategory","customCategoryWrapper","modalCustomCategory",
+    "createQtyWrapper","modalReceiveLocation","createQtyLabel","modalQty","editStockWrapper","editStockGrid",
+    "modalBrand","modalSize","modalUnit","modalPar","modalReorder","modalCost","modalSupplier","modalServing","modalSugarFree","modalNotes",
+    "modalSaveBtn","modalCancelBtn","modalCloseBtn","modalDeleteBtn","modalStatus",
+    "sheetsModalBackdrop","sheetsScriptUrl","sheetsSyncKey","sheetsConfigSaveBtn","sheetsConfigCancelBtn","sheetsModalCloseBtn","sheetsClearBtn","sheetsConfigStatus"
+  ].forEach(id => { el[id] = $(id); });
 
   /***************
    * UTIL
    ***************/
-  function setStatus(el, msg, type) {
-    if (!el) return;
-    el.textContent = msg || "";
-    el.classList.remove("ok", "error");
-    if (type) el.classList.add(type);
+  function esc(value) {
+    return String(value == null ? "" : value)
+      .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
   }
 
-  function isCaseUpc(upc) {
-    const item = inventory[upc];
-    return item && item.type === "case";
+  function setStatus(node, msg, type) {
+    if (!node) return;
+    node.textContent = msg || "";
+    node.classList.remove("ok", "error");
+    if (type) node.classList.add(type);
   }
 
-  function isUnitUpc(upc) {
-    const item = inventory[upc];
-    return item && item.type === "unit";
+  function flashStatus(node, msg, type, ms) {
+    setStatus(node, msg, type);
+    clearTimeout(node._t);
+    node._t = setTimeout(() => setStatus(node, "", null), ms || 3000);
   }
 
-  function getCaseInfo(upc) {
-    const item = inventory[upc];
-    if (!item || item.type !== "case") return null;
-    return {
-      unitUpc: item.unitUpc,
-      unitsPerCase: item.unitsPerCase || 1,
-      name: item.name
-    };
+  function toInt(v, fallback) {
+    const n = parseInt(v, 10);
+    return Number.isFinite(n) ? n : (fallback || 0);
   }
 
-  function loadInventoryFromStorage() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) {
-        inventory = {};
-        return;
-      }
-      const parsed = JSON.parse(raw);
-      inventory = parsed.items || {};
-    } catch (e) {
-      console.error("Failed to load inventory", e);
-      inventory = {};
-    }
+  function toNum(v, fallback) {
+    const n = parseFloat(String(v == null ? "" : v).replace(/[$,]/g, ""));
+    return Number.isFinite(n) ? n : (fallback || 0);
   }
 
-  function saveInventoryToStorage() {
-    const payload = { items: inventory };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-  }
-
-  function inventoryArray() {
-    return Object.values(inventory || {});
-  }
-
-  function getCategorySlug(cat) {
-    const c = (cat || "").toLowerCase();
-    if (c === "syrup") return "syrup";
-    if (c === "milk") return "milk";
-    if (c === "topping") return "topping";
-    if (c === "cup" || c === "cups") return "cup";
-    return "other";
-  }
-
-  function getCategoryChipClass(cat) {
-    const slug = getCategorySlug(cat);
-    return {
-      syrup: "chip chip-cat-syrup",
-      milk: "chip chip-cat-milk",
-      topping: "chip chip-cat-topping",
-      cup: "chip chip-cat-cup",
-      other: "chip chip-cat-other"
-    }[slug];
-  }
-
-  function updateSummaryLine() {
-    const rows = inventoryArray();
-    if (!rows.length) {
-      summaryLine.textContent = "No items tracked yet. Start in “Receive Stock” to scan bottles into inventory.";
-      return;
-    }
-    let total = 0;
-    let low = 0;
-    let zero = 0;
-    rows.forEach(item => {
-      const q = Number(item.qty || 0);
-      const par = Number(item.par || 0);
-      total += q;
-      if (q === 0) zero++;
-      else if (par > 0 && q < par) low++;
-    });
-    summaryLine.textContent =
-      `Tracking ${rows.length} items • ${total} units. ` +
-      `${low ? low + " low" : "No low stock"} • ${zero ? zero + " out" : "None out of stock"}.`;
-  }
-
-  function playBeep() {
-    try {
-      const snd = $("beepSound");
-      snd.currentTime = 0;
-      snd.play().catch(()=>{});
-    } catch (e) {
-      console.warn("Beep error:", e);
-    }
-  }
-
-  async function fetchProductInfo(upc) {
-    try {
-      const response = await fetch(`https://world.openfoodfacts.org/api/v2/product/${upc}.json`);
-      if (!response.ok) return null;
-      
-      const data = await response.json();
-      if (data.status !== 1 || !data.product) return null;
-      
-      const product = data.product;
-      
-      // Extract brand - prioritize first brand if multiple
-      let brand = "";
-      if (product.brands) {
-        // Split by comma and take the first one, trim whitespace
-        const brands = product.brands.split(',');
-        brand = brands[0].trim();
-      }
-      
-      // Extract product name - try multiple fields
-      let name = product.product_name || product.product_name_en || 
-                 product.generic_name || product.generic_name_en || "";
-      
-      // Extract size/quantity - try multiple fields
-      let size = "";
-      if (product.quantity) {
-        size = product.quantity;
-      } else if (product.product_quantity && product.product_quantity_unit) {
-        size = `${product.product_quantity}${product.product_quantity_unit}`;
-      } else if (product.net_weight) {
-        size = product.net_weight;
-      }
-      
-      // Extract serving size
-      let serving = "";
-      if (product.serving_size) {
-        serving = product.serving_size;
-      } else if (product.serving_quantity && product.serving_quantity_unit) {
-        serving = `${product.serving_quantity} ${product.serving_quantity_unit}`;
-      }
-      
-      // Map Open Food Facts data to our fields
-      const info = {
-        name: name,
-        brand: brand,
-        size: size,
-        category: inferCategory(product),
-        serving: serving,
-        imageUrl: product.image_url || product.image_front_url || product.image_small_url || ""
-      };
-      
-      return info;
-    } catch (err) {
-      console.warn("Open Food Facts lookup failed:", err);
-      return null;
-    }
-  }
-
-  function inferCategory(product) {
-    // Try to map Open Food Facts categories to our categories
-    const categories = (product.categories || "").toLowerCase();
-    const tags = (product.categories_tags || []).join(" ").toLowerCase();
-    const combined = categories + " " + tags;
-    
-    if (combined.includes("syrup") || combined.includes("flavor")) return "Syrup";
-    if (combined.includes("milk") || combined.includes("cream") || combined.includes("dairy")) return "Milk";
-    if (combined.includes("topping") || combined.includes("sauce") || combined.includes("whipped")) return "Topping";
-    if (combined.includes("cup") || combined.includes("container") || combined.includes("lid")) return "Cup";
-    
-    // Check product name as fallback
-    const name = (product.product_name || "").toLowerCase();
-    if (name.includes("syrup") || name.includes("flavor")) return "Syrup";
-    if (name.includes("milk") || name.includes("cream")) return "Milk";
-    if (name.includes("topping") || name.includes("sauce") || name.includes("whip")) return "Topping";
-    
-    return "Other";
-  }
-
-  /***************
-   * GOOGLE SHEETS SYNC
-   ***************/
-  function loadSheetsConfig() {
-    try {
-      const raw = localStorage.getItem(SHEETS_CONFIG_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        sheetsConfig = { ...sheetsConfig, ...parsed };
-      }
-    } catch (e) {
-      console.error("Failed to load Sheets config", e);
-    }
-  }
-
-  function saveSheetsConfig() {
-    localStorage.setItem(SHEETS_CONFIG_KEY, JSON.stringify(sheetsConfig));
-  }
-
-  function isSheetsConfigured() {
-    return sheetsConfig.scriptUrl && sheetsConfig.scriptUrl.trim().length > 0;
-  }
-
-  async function pushToGoogleSheets() {
-    if (!isSheetsConfigured()) {
-      alert("Please configure Google Sheets first.");
-      return;
-    }
-
-    try {
-      setStatus(globalStatus, "Pushing to Google Sheets...", null);
-      
-      // Convert inventory to array of objects
-      const data = Object.values(inventory).map(item => ({
-        category: item.category || "",
-        name: item.name || "",
-        type: item.type || "unit",
-        unitUpc: item.unitUpc || "",
-        unitsPerCase: item.unitsPerCase || "",
-        brand: item.brand || "",
-        location: item.location || "Office Stock",
-        upc: item.upc || "",
-        size: item.size || "",
-        unit: item.unit || "",
-        qty: item.qty || 0,
-        par: item.par || 0,
-        reorder: item.reorder || "",
-        cost: item.cost || "",
-        supplier: item.supplier || "",
-        serving: item.serving || "",
-        notes: item.notes || ""
-      }));
-
-      const response = await fetch(sheetsConfig.scriptUrl, {
-        method: "POST",
-        mode: "no-cors",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          action: "push",
-          data: data
-        })
-      });
-
-      // Note: no-cors mode doesn't allow reading response, so we assume success
-      setStatus(globalStatus, `✅ Pushed ${Object.keys(inventory).length} items to Google Sheets`, "ok");
-      setTimeout(() => setStatus(globalStatus, "", null), 3000);
-    } catch (err) {
-      console.error("Push to Sheets error:", err);
-      setStatus(globalStatus, `❌ Error: ${err.message}`, "error");
-    }
-  }
-
-  async function pullFromGoogleSheets() {
-    if (!isSheetsConfigured()) {
-      alert("Please configure Google Sheets first.");
-      return;
-    }
-
-    const confirmed = confirm("Pull from Google Sheets? This will replace your local inventory with data from the sheet.");
-    if (!confirmed) return;
-
-    try {
-      setStatus(globalStatus, "Pulling from Google Sheets...", null);
-      
-      const response = await fetch(sheetsConfig.scriptUrl + "?action=pull");
-      
-      if (!response.ok) {
-        throw new Error("Failed to pull from Google Sheets");
-      }
-
-      const result = await response.json();
-      
-      if (!result.data || result.data.length === 0) {
-        setStatus(globalStatus, "No data found in Google Sheets", "error");
-        return;
-      }
-
-      // Convert array of objects to inventory object
-      const newInventory = {};
-      result.data.forEach(item => {
-        if (!item.upc) return; // Skip if no UPC
-        
-        newInventory[item.upc] = {
-          upc: item.upc,
-          category: item.category || "Other",
-          name: item.name || "",
-          type: item.type || "unit",
-          unitUpc: item.unitUpc || "",
-          unitsPerCase: item.unitsPerCase ? parseInt(item.unitsPerCase) : undefined,
-          brand: item.brand || "",
-          location: item.location || "Office Stock",
-          size: item.size || "",
-          unit: item.unit || "",
-          qty: parseInt(item.qty) || 0,
-          par: parseInt(item.par) || 0,
-          reorder: item.reorder || "",
-          cost: item.cost || "",
-          supplier: item.supplier || "",
-          serving: item.serving || "",
-          notes: item.notes || ""
-        };
-      });
-
-      inventory = newInventory;
-      saveInventoryToStorage();
-      renderInventoryTable();
-      updateSummaryLine();
-      
-      setStatus(globalStatus, `✅ Pulled ${Object.keys(inventory).length} items from Google Sheets`, "ok");
-      setTimeout(() => setStatus(globalStatus, "", null), 3000);
-    } catch (err) {
-      console.error("Pull from Sheets error:", err);
-      setStatus(globalStatus, `❌ Error: ${err.message}`, "error");
-    }
+  function normalizeUpc(code) {
+    let c = String(code || "").trim();
+    if (/^\d{13}$/.test(c) && c.startsWith("0")) c = c.substring(1);   // UPC-A read as EAN-13
+    return c;
   }
 
   function isValidUPC(code) {
@@ -1286,876 +941,942 @@
       const n = parseInt(code[i], 10);
       sum += (i % 2 === 0) ? n * 3 : n;
     }
-    const check = (10 - (sum % 10)) % 10;
-    return check === parseInt(code[11], 10);
+    return ((10 - (sum % 10)) % 10) === parseInt(code[11], 10);
+  }
+
+  function shortLoc(loc) {
+    return { "Coffee Shop": "Shop", "Office Stock": "Office", "Camper Caboose": "Caboose" }[loc] || loc;
+  }
+
+  function anyModalOpen() {
+    return !el.itemModalBackdrop.classList.contains("hidden") || !el.sheetsModalBackdrop.classList.contains("hidden");
+  }
+
+  function fillLocationSelects() {
+    document.querySelectorAll("select.loc-select").forEach(sel => {
+      const prev = sel.value;
+      const allLabel = sel.getAttribute("data-all");
+      sel.innerHTML = (allLabel ? `<option value="">${esc(allLabel)}</option>` : "") +
+        LOCATIONS.map(l => `<option value="${esc(l)}">${esc(l)}</option>`).join("");
+      if (prev && (LOCATIONS.includes(prev) || prev === "")) sel.value = prev;
+    });
+    el.receiveLocationSelect.value = el.receiveLocationSelect.value || "Office Stock";
   }
 
   /***************
-   * LOGIN
+   * DATA MODEL
    ***************/
-  loginBtn.addEventListener("click", () => {
-    const pin = pinInput.value.trim();
-    if (!pin) {
-      setStatus(loginStatus, "Enter PIN to unlock.", "error");
-      return;
-    }
-    if (pin !== PIN) {
-      setStatus(loginStatus, "Incorrect PIN.", "error");
-      return;
-    }
-    localStorage.setItem("brewtopia_pin_ok", "1");
-    enterMain();
-  });
-
-  function enterMain() {
-    loginCard.classList.add("hidden");
-    mainArea.classList.remove("hidden");
-    sessionInfo.textContent = "Unlocked • Local inventory";
-    setStatus(globalStatus, "Inventory is stored locally on this device. Export or download HTML anytime.", "ok");
-    loadInventoryFromStorage();
-    loadSheetsConfig();
-    renderInventoryTable();
-    updateSummaryLine();
+  function emptyStock() {
+    const s = {};
+    LOCATIONS.forEach(l => { s[l] = 0; });
+    return s;
   }
 
-  lockBtn.addEventListener("click", () => {
-    stopScanner();
-    mainArea.classList.add("hidden");
-    loginCard.classList.remove("hidden");
-    setStatus(loginStatus, "Locked. Enter PIN again.", null);
-  });
-
-  // Auto-unlock if pin was verified previously
-  (function init() {
-    if (localStorage.getItem("brewtopia_pin_ok") === "1") {
-      enterMain();
+  // Accepts items from any older version (single location + qty) and returns the current shape.
+  function normalizeItem(raw, upcKey) {
+    const upc = normalizeUpc(raw.upc || raw.UPC || upcKey);
+    const type = raw.type === "case" ? "case" : "unit";
+    const stock = emptyStock();
+    if (raw.stock && typeof raw.stock === "object") {
+      Object.keys(raw.stock).forEach(l => { stock[l] = Math.max(0, toInt(raw.stock[l])); });
+    } else if (type !== "case") {
+      const loc = raw.location || raw.Location || "Office Stock";
+      stock[loc] = Math.max(0, toInt(raw.qty != null ? raw.qty : raw.Qty));
     }
-    
-    // Debug: Check if search elements exist
-    console.log("=== Search Elements Check ===");
-    console.log("receiveSearchInput:", receiveSearchInput);
-    console.log("receiveSearchResults:", receiveSearchResults);
-    console.log("receiveSearchClearBtn:", receiveSearchClearBtn);
-  })();
+    if (type === "case") LOCATIONS.forEach(l => { stock[l] = 0; });
+    return {
+      upc,
+      name: String(raw.name || raw.Name || ""),
+      type,
+      unitUpc: type === "case" ? normalizeUpc(raw.unitUpc) : "",
+      unitsPerCase: type === "case" ? Math.max(1, toInt(raw.unitsPerCase, 1)) : "",
+      category: String(raw.category || raw.Category || "Other"),
+      brand: String(raw.brand || ""),
+      size: String(raw.size || raw.Size || ""),
+      unit: String(raw.unit || raw.Unit || ""),
+      par: Math.max(0, toInt(raw.par != null ? raw.par : raw.Par)),
+      reorder: Math.max(0, toInt(raw.reorder)),
+      cost: Math.max(0, toNum(raw.cost)),
+      supplier: String(raw.supplier || ""),
+      serving: String(raw.serving || ""),
+      sugarFree: raw.sugarFree === true || raw.sugarFree === "true" || raw.sugarFree === "TRUE",
+      notes: String(raw.notes || raw.Notes || ""),
+      stock,
+      last_added: String(raw.last_added || ""),
+      last_used: String(raw.last_used || ""),
+      last_moved: String(raw.last_moved || ""),
+      updated_at: String(raw.updated_at || "")
+    };
+  }
+
+  function itemDef(item) {
+    const d = Object.assign({}, item);
+    delete d.stock;
+    return d;
+  }
+
+  function totalQty(item) {
+    if (!item || !item.stock) return 0;
+    return Object.values(item.stock).reduce((a, b) => a + (Number(b) || 0), 0);
+  }
+
+  function qtyAt(item, loc) {
+    return item && item.stock ? (Number(item.stock[loc]) || 0) : 0;
+  }
+
+  function stockLevel(item) {
+    const q = totalQty(item);
+    if (q === 0) return "zero";
+    if ((item.par > 0 && q < item.par) || (item.reorder > 0 && q <= item.reorder)) return "low";
+    return "ok";
+  }
+
+  function inventoryArray() {
+    return Object.values(inventory || {});
+  }
+
+  function loadInventoryFromStorage() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      inventory = {};
+      if (!raw) return;
+      const parsed = JSON.parse(raw);
+      const items = parsed.items || {};
+      const list = Array.isArray(items) ? items : Object.keys(items).map(k => Object.assign({ upc: k }, items[k]));
+      list.forEach(it => {
+        const n = normalizeItem(it, it.upc);
+        if (n.upc) inventory[n.upc] = n;
+      });
+    } catch (e) {
+      console.error("Failed to load inventory", e);
+      inventory = {};
+    }
+  }
+
+  function saveInventoryToStorage() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 2, items: inventory }));
+    } catch (e) {
+      setStatus(el.globalStatus, "⚠️ Could not save on this device (storage full or blocked): " + e.message, "error");
+    }
+  }
+
+  /***************
+   * MUTATIONS (every count change goes through here so sync sees it)
+   ***************/
+  function newOpId() {
+    return deviceId + "-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8);
+  }
+
+  function recordOp(kind, upc, loc, value, note) {
+    if (!syncEnabled()) return;
+    syncState.pendingOps.push({ id: newOpId(), ts: new Date().toISOString(), device: deviceId, upc, location: loc, kind, value, note: note || "" });
+  }
+
+  function markDirty(upc) {
+    const item = inventory[upc];
+    if (item) item.updated_at = new Date().toISOString();
+    if (!syncEnabled()) return;
+    if (!syncState.dirty.includes(upc)) syncState.dirty.push(upc);
+    syncState.deletes = syncState.deletes.filter(u => u !== upc);
+  }
+
+  function markDeleted(upc) {
+    if (!syncEnabled()) return;
+    syncState.dirty = syncState.dirty.filter(u => u !== upc);
+    if (!syncState.deletes.includes(upc)) syncState.deletes.push(upc);
+  }
+
+  // Returns the actual change applied (stock never goes below 0).
+  function adjustStock(upc, loc, delta, note) {
+    const item = inventory[upc];
+    if (!item) return 0;
+    const before = qtyAt(item, loc);
+    const after = Math.max(0, before + delta);
+    item.stock[loc] = after;
+    const applied = after - before;
+    if (applied !== 0) recordOp("add", upc, loc, applied, note);
+    return applied;
+  }
+
+  function setStock(upc, loc, value, note) {
+    const item = inventory[upc];
+    if (!item) return;
+    const v = Math.max(0, toInt(value));
+    if (qtyAt(item, loc) === v) return;
+    item.stock[loc] = v;
+    recordOp("set", upc, loc, v, note);
+  }
+
+  function commit() {
+    saveInventoryToStorage();
+    saveSyncState();
+    renderInventoryTable();
+    updateSummaryLine();
+    updateSyncBadge();
+    scheduleSync();
+  }
+
+  /***************
+   * SUMMARY / CATEGORY
+   ***************/
+  function getCategoryChipClass(cat) {
+    const c = (cat || "").toLowerCase();
+    const slug = c === "syrup" ? "syrup" : c === "milk" ? "milk" : c === "topping" ? "topping" : (c === "cup" || c === "cups") ? "cup" : "other";
+    return "chip chip-cat-" + slug;
+  }
+
+  function refreshCategoryOptions() {
+    const custom = new Set();
+    inventoryArray().forEach(i => { if (i.category && !STANDARD_CATEGORIES.includes(i.category)) custom.add(i.category); });
+    const current = el.modalCategory.value;
+    el.modalCategory.innerHTML = STANDARD_CATEGORIES.filter(c => c !== "Other")
+      .concat([...custom].sort(), ["Other"])
+      .map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+    if (current) el.modalCategory.value = current;
+  }
+
+  function updateSummaryLine() {
+    const rows = inventoryArray().filter(i => i.type !== "case");
+    if (!rows.length) {
+      el.summaryLine.textContent = "No items tracked yet. Start in “Receive Stock” to scan bottles into inventory.";
+      return;
+    }
+    let total = 0, low = 0, zero = 0;
+    rows.forEach(item => {
+      total += totalQty(item);
+      const lvl = stockLevel(item);
+      if (lvl === "zero") zero++; else if (lvl === "low") low++;
+    });
+    el.summaryLine.textContent =
+      `Tracking ${rows.length} items • ${total} units. ` +
+      `${low ? low + " low" : "No low stock"} • ${zero ? zero + " out" : "None out of stock"}.`;
+  }
+
+  function playBeep() {
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      playBeep.ctx = playBeep.ctx || new Ctx();
+      const ctx = playBeep.ctx;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = 1200;
+      gain.gain.value = 0.08;
+      osc.connect(gain); gain.connect(ctx.destination);
+      osc.start(); osc.stop(ctx.currentTime + 0.08);
+    } catch (e) { /* audio is best-effort */ }
+  }
+
+  /***************
+   * PRODUCT LOOKUP (Open Food Facts)
+   ***************/
+  async function fetchProductInfo(upc) {
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 6000);
+      const response = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(upc)}.json`, { signal: ctrl.signal });
+      clearTimeout(timer);
+      if (!response.ok) return null;
+      const data = await response.json();
+      if (data.status !== 1 || !data.product) return null;
+      const p = data.product;
+      let size = p.quantity || (p.product_quantity && p.product_quantity_unit ? `${p.product_quantity}${p.product_quantity_unit}` : "") || p.net_weight || "";
+      let serving = p.serving_size || (p.serving_quantity && p.serving_quantity_unit ? `${p.serving_quantity} ${p.serving_quantity_unit}` : "");
+      return {
+        name: p.product_name || p.product_name_en || p.generic_name || p.generic_name_en || "",
+        brand: p.brands ? p.brands.split(",")[0].trim() : "",
+        size: String(size || ""),
+        category: inferCategory(p),
+        serving: String(serving || "")
+      };
+    } catch (err) {
+      console.warn("Open Food Facts lookup failed:", err);
+      return null;
+    }
+  }
+
+  function inferCategory(product) {
+    const combined = ((product.categories || "") + " " + (product.categories_tags || []).join(" ") + " " + (product.product_name || "")).toLowerCase();
+    if (combined.includes("syrup") || combined.includes("flavor")) return "Syrup";
+    if (combined.includes("milk") || combined.includes("cream") || combined.includes("dairy")) return "Milk";
+    if (combined.includes("topping") || combined.includes("sauce") || combined.includes("whip")) return "Topping";
+    if (combined.includes("cup") || combined.includes("lid")) return "Cup";
+    return "Other";
+  }
+
+  /***************
+   * PIN / LOCK
+   ***************/
+  async function hashPin(pin, salt) {
+    const text = salt + ":" + pin;
+    if (window.crypto && crypto.subtle && window.isSecureContext) {
+      const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+      return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+    // Fallback for non-HTTPS pages (camera won't work there either). Not cryptographic.
+    let h1 = 0x811c9dc5, h2 = 0x01000193;
+    for (let r = 0; r < 2000; r++) {
+      for (let i = 0; i < text.length; i++) {
+        h1 = Math.imul(h1 ^ text.charCodeAt(i), 16777619) >>> 0;
+        h2 = Math.imul(h2 ^ (text.charCodeAt(i) + r), 2246822507) >>> 0;
+      }
+    }
+    return "fnv-" + h1.toString(16) + h2.toString(16);
+  }
+
+  function getPinRecord() {
+    try { return JSON.parse(localStorage.getItem(PIN_KEY) || "null"); } catch (e) { return null; }
+  }
+
+  function setupLoginCard() {
+    const hasPin = !!getPinRecord();
+    el.pinConfirmWrapper.classList.toggle("hidden", hasPin);
+    el.pinLabel.textContent = hasPin ? "PIN" : "Create a PIN for this device (4–8 digits)";
+    el.loginBtn.textContent = hasPin ? "Unlock" : "Set PIN & Unlock";
+    el.pinInput.value = "";
+    el.pinConfirmInput.value = "";
+  }
+
+  async function handleLogin() {
+    const pin = el.pinInput.value.trim();
+    const rec = getPinRecord();
+    if (!/^\d{4,8}$/.test(pin)) {
+      setStatus(el.loginStatus, "PIN must be 4–8 digits.", "error");
+      return;
+    }
+    if (!rec) {
+      if (pin !== el.pinConfirmInput.value.trim()) {
+        setStatus(el.loginStatus, "PINs don't match.", "error");
+        return;
+      }
+      const salt = Math.random().toString(36).slice(2) + Date.now().toString(36);
+      localStorage.setItem(PIN_KEY, JSON.stringify({ salt, hash: await hashPin(pin, salt) }));
+    } else if (await hashPin(pin, rec.salt) !== rec.hash) {
+      setStatus(el.loginStatus, "Incorrect PIN.", "error");
+      el.pinInput.value = "";
+      return;
+    }
+    localStorage.setItem(SESSION_KEY, "1");
+    setStatus(el.loginStatus, "", null);
+    enterMain();
+  }
+
+  el.loginBtn.addEventListener("click", handleLogin);
+  el.pinInput.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); handleLogin(); } });
+  el.pinConfirmInput.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); handleLogin(); } });
+
+  function enterMain() {
+    el.loginCard.classList.add("hidden");
+    el.mainArea.classList.remove("hidden");
+    loadInventoryFromStorage();
+    saveInventoryToStorage();          // persists any migration from the old format
+    refreshCategoryOptions();
+    renderInventoryTable();
+    updateSummaryLine();
+    updateSyncBadge();
+    if (isSheetsConfigured()) syncNow({ quiet: true });
+  }
+
+  el.lockBtn.addEventListener("click", () => {
+    stopScanner();
+    closeItemModal();
+    el.sheetsModalBackdrop.classList.add("hidden");
+    localStorage.removeItem(SESSION_KEY);
+    el.mainArea.classList.add("hidden");
+    el.loginCard.classList.remove("hidden");
+    setupLoginCard();
+    setStatus(el.loginStatus, "Locked. Enter PIN to continue.", null);
+  });
 
   /***************
    * NAV
    ***************/
-  btnReceive.addEventListener("click", () => showSection("receive"));
-  btnUse.addEventListener("click", () => showSection("use"));
-  btnMove.addEventListener("click", () => showSection("move"));
-  btnInventory.addEventListener("click", () => showSection("inventory"));
+  el.btnReceive.addEventListener("click", () => showSection("receive"));
+  el.btnUse.addEventListener("click", () => showSection("use"));
+  el.btnMove.addEventListener("click", () => showSection("move"));
+  el.btnInventory.addEventListener("click", () => showSection("inventory"));
 
   function showSection(name) {
-    receiveCard.classList.add("hidden");
-    useCard.classList.add("hidden");
-    moveCard.classList.add("hidden");
-    inventoryCard.classList.add("hidden");
-
+    ["receiveCard", "useCard", "moveCard", "inventoryCard"].forEach(id => el[id].classList.add("hidden"));
     stopScanner();
-
-    if (name === "receive") receiveCard.classList.remove("hidden");
-    if (name === "use") useCard.classList.remove("hidden");
-    if (name === "move") moveCard.classList.remove("hidden");
-    if (name === "inventory") inventoryCard.classList.remove("hidden");
+    const card = { receive: el.receiveCard, use: el.useCard, move: el.moveCard, inventory: el.inventoryCard }[name];
+    if (card) card.classList.remove("hidden");
+    if (name === "inventory") renderInventoryTable();
   }
 
   /***************
    * INVENTORY RENDER
    ***************/
+  function stockChipsHtml(item) {
+    if (item.type === "case") return `<span class="small-text muted">—</span>`;
+    const parts = Object.keys(item.stock).filter(l => qtyAt(item, l) > 0)
+      .map(l => `<span class="stock-chip" title="${esc(l)}">${esc(shortLoc(l))} ${qtyAt(item, l)}</span>`);
+    return parts.length ? `<div class="stock-chips">${parts.join("")}</div>` : `<span class="small-text muted">none</span>`;
+  }
+
   function renderInventoryTable() {
-    const rows = inventoryArray();
-    const search = invSearch.value.trim().toLowerCase();
-    const locationVal = locationFilter.value;
+    const search = el.invSearch.value.trim().toLowerCase();
+    const loc = el.locationFilter.value;
+    el.qtyHeader.textContent = loc ? `Qty @ ${shortLoc(loc)}` : "Total";
 
-    let filtered = rows.slice();
-
+    let filtered = inventoryArray();
     if (search) {
-      filtered = filtered.filter(item => {
-        const name = (item.name || "").toLowerCase();
-        const upc = String(item.upc || "").toLowerCase();
-        const brand = (item.brand || "").toLowerCase();
-        const category = (item.category || "").toLowerCase();
-        const location = (item.location || "").toLowerCase();
-        
-        return name.includes(search) ||
-               upc.includes(search) ||
-               brand.includes(search) ||
-               category.includes(search) ||
-               location.includes(search);
-      });
+      filtered = filtered.filter(item =>
+        [item.name, item.upc, item.brand, item.category, item.supplier].some(f => String(f || "").toLowerCase().includes(search)));
     }
-
-    if (locationVal) {
-      filtered = filtered.filter(item => (item.location || "Office Stock") === locationVal);
-    }
-
+    if (loc) filtered = filtered.filter(item => item.type !== "case" && qtyAt(item, loc) > 0);
     filtered.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
 
-    inventoryBody.innerHTML = "";
-
     if (!filtered.length) {
-      const tr = document.createElement("tr");
-      const td = document.createElement("td");
-      td.colSpan = 8;
-      td.textContent = "No items match. Try scanning in Receive Stock.";
-      td.className = "small-text";
-      tr.appendChild(td);
-      inventoryBody.appendChild(tr);
-      inventoryStatus.textContent = "";
+      el.inventoryBody.innerHTML = `<tr><td colspan="8" class="small-text">${
+        inventoryArray().length ? "No items match." : "No inventory yet. Start by scanning items in “Receive Stock”."}</td></tr>`;
+      el.inventoryStatus.textContent = "";
       return;
     }
 
-    let totalItems = 0;
-    let totalSkus = filtered.length;
-
-    filtered.forEach(item => {
-      const q = Number(item.qty || 0);
-      totalItems += q;
-    });
-
-    filtered.forEach(item => {
-      const tr = document.createElement("tr");
-      const q = Number(item.qty || 0);
-      const par = Number(item.par || 0);
-
-      if (q === 0) tr.classList.add("stock-zero");
-      else if (par > 0 && q < par) tr.classList.add("stock-low");
-
-      const tdName = document.createElement("td");
-      let nameHtml = `<strong>${item.name || "(unnamed item)"}</strong>`;
-      
-      // Add type indicator
-      if (item.type === "case") {
+    let totalUnits = 0;
+    el.inventoryBody.innerHTML = filtered.map(item => {
+      const isCase = item.type === "case";
+      const shown = loc ? qtyAt(item, loc) : totalQty(item);
+      if (!isCase) totalUnits += shown;
+      const lvl = isCase ? "" : stockLevel(item);
+      const rowClass = lvl === "zero" ? "stock-zero" : lvl === "low" ? "stock-low" : "";
+      let caseTag = "";
+      if (isCase) {
         const unitItem = inventory[item.unitUpc];
-        const unitName = unitItem ? unitItem.name : "unknown";
-        nameHtml += ` <span style="font-size:10px;background:rgba(47,129,247,0.2);color:#38bdf8;padding:2px 6px;border-radius:4px;margin-left:4px;">📦 CASE (${item.unitsPerCase || 0}× ${unitName})</span>`;
+        caseTag = ` <span style="font-size:10px;background:rgba(47,129,247,0.2);color:#38bdf8;padding:2px 6px;border-radius:4px;margin-left:4px;">📦 CASE (${esc(item.unitsPerCase)}× ${esc(unitItem ? unitItem.name : "unknown")})</span>`;
       }
-      
-      nameHtml += `<br><span class="small-text">${item.size || ""} ${item.unit || ""}</span>`;
-      tdName.innerHTML = nameHtml;
+      return `<tr class="${rowClass}">
+        <td><strong>${esc(item.name || "(unnamed item)")}</strong>${caseTag}${item.sugarFree ? ' <span class="small-text">· SF</span>' : ""}<br><span class="small-text">${esc(item.size)} ${esc(item.unit)}</span></td>
+        <td class="col-brand"><span class="small-text">${esc(item.brand || "—")}</span></td>
+        <td>${stockChipsHtml(item)}</td>
+        <td class="col-upc"><span class="small-text">${esc(item.upc)}</span></td>
+        <td><span class="${getCategoryChipClass(item.category)}">${esc(item.category || "Other")}</span></td>
+        <td style="font-weight:600;">${isCase ? '<span class="small-text muted" title="Cases add to their unit UPC">—</span>' : shown}</td>
+        <td>${item.par || "—"}</td>
+        <td><button class="btn secondary edit-btn" data-upc="${esc(item.upc)}" style="padding:4px 10px;font-size:11px;">Edit</button></td>
+      </tr>`;
+    }).join("");
 
-      const tdBrand = document.createElement("td");
-      tdBrand.innerHTML = `<span class="small-text">${item.brand || "—"}</span>`;
-
-      const tdLocation = document.createElement("td");
-      tdLocation.innerHTML = `<span class="small-text">${item.location || "Office Stock"}</span>`;
-
-      const tdUpc = document.createElement("td");
-      tdUpc.innerHTML = `<span class="small-text">${item.upc || ""}</span>`;
-
-      const tdCat = document.createElement("td");
-      const chipClass = getCategoryChipClass(item.category);
-      const catLabel = item.category || "Other";
-      tdCat.innerHTML = `<span class="${chipClass}">${catLabel}</span>`;
-
-      const tdQty = document.createElement("td");
-      // Cases don't store their own quantity
-      if (item.type === "case") {
-        tdQty.innerHTML = `<span class="small-text" style="color:var(--text-muted);">—</span>`;
-        tdQty.title = "Cases don't have their own inventory. They add to unit UPCs.";
-      } else {
-        tdQty.textContent = q;
-        tdQty.style.fontWeight = "600";
-      }
-
-      const tdPar = document.createElement("td");
-      tdPar.textContent = par || "—";
-
-      const tdCost = document.createElement("td");
-      tdCost.innerHTML = item.cost ? `<span class="small-text">$${Number(item.cost).toFixed(2)}</span>` : `<span class="small-text">—</span>`;
-
-      const tdSupplier = document.createElement("td");
-      tdSupplier.innerHTML = `<span class="small-text">${item.supplier || "—"}</span>`;
-
-      const tdEdit = document.createElement("td");
-      const editBtn = document.createElement("button");
-      editBtn.textContent = "Edit";
-      editBtn.className = "btn secondary";
-      editBtn.style.padding = "4px 10px";
-      editBtn.style.fontSize = "11px";
-      editBtn.addEventListener("click", () => openEditItem(item.upc));
-      tdEdit.appendChild(editBtn);
-
-      tr.appendChild(tdName);
-      tr.appendChild(tdBrand);
-      tr.appendChild(tdLocation);
-      tr.appendChild(tdUpc);
-      tr.appendChild(tdCat);
-      tr.appendChild(tdQty);
-      tr.appendChild(tdPar);
-      tr.appendChild(tdEdit);
-      inventoryBody.appendChild(tr);
-    });
-
-    inventoryStatus.textContent = `${totalSkus} items • ${totalItems} units total`;
+    el.inventoryBody.querySelectorAll(".edit-btn").forEach(b => b.addEventListener("click", () => openEditItem(b.getAttribute("data-upc"))));
+    el.inventoryStatus.textContent = `${filtered.length} items • ${totalUnits} units${loc ? " at " + loc : " total"}`;
   }
 
-  invSearch.addEventListener("input", renderInventoryTable);
-  locationFilter.addEventListener("change", renderInventoryTable);
+  el.invSearch.addEventListener("input", renderInventoryTable);
+  el.locationFilter.addEventListener("change", renderInventoryTable);
 
   /***************
    * RECEIVE STOCK
    ***************/
-  function addReceiveScan(upc) {
-    if (!upc) return;
-    upc = upc.trim();
-    if (!upc) return;
+  function queueReceive(upc, loc, count) {
+    const key = loc + "|" + upc;
+    if (!receiveScans[key]) receiveScans[key] = { upc, loc, count: 0 };
+    receiveScans[key].count += count;
+    renderReceiveList();
+  }
 
+  function addReceiveScan(rawUpc) {
+    const upc = normalizeUpc(rawUpc);
+    if (!upc) return;
+    const loc = el.receiveLocationSelect.value || "Office Stock";
     const existing = inventory[upc];
     if (!existing) {
-      openNewItem(upc, 1);
+      openNewItem(upc);
       return;
     }
-
-    // Check if this is a case UPC
     if (existing.type === "case") {
-      const unitUpc = existing.unitUpc;
-      const unitsPerCase = existing.unitsPerCase || 1;
-      
-      // Check if unit UPC exists
-      if (!inventory[unitUpc]) {
-        setStatus(receiveStatus, `⚠️ Unit UPC ${unitUpc} not found. Please create it first.`, "error");
+      if (!inventory[existing.unitUpc]) {
+        setStatus(el.receiveStatus, `⚠️ Unit UPC ${existing.unitUpc} not found. Edit the case or create the unit first.`, "error");
         return;
       }
-
-      // Add to unit UPC's receive scans
-      if (!receiveScans[unitUpc]) {
-        receiveScans[unitUpc] = 0;
-      }
-      receiveScans[unitUpc] += unitsPerCase;
-      
-      setStatus(receiveStatus, `📦 Case scanned: +${unitsPerCase} ${inventory[unitUpc].name}`, "ok");
-      renderReceiveList();
+      queueReceive(existing.unitUpc, loc, existing.unitsPerCase || 1);
+      setStatus(el.receiveStatus, `📦 Case scanned: +${existing.unitsPerCase} ${inventory[existing.unitUpc].name}`, "ok");
       return;
     }
-
-    // Regular unit scan
-    if (!receiveScans[upc]) {
-      receiveScans[upc] = 0;
-    }
-    receiveScans[upc]++;
-    renderReceiveList();
+    queueReceive(upc, loc, 1);
+    setStatus(el.receiveStatus, `+1 ${existing.name} → ${loc}`, "ok");
   }
 
   function renderReceiveList() {
-    const keys = Object.keys(receiveScans);
-    if (!keys.length) {
-      receiveList.textContent = "No items scanned yet.";
-      receiveApplyBtn.disabled = true;
+    const entries = Object.entries(receiveScans);
+    el.receiveApplyBtn.disabled = !entries.length;
+    el.receiveClearListBtn.disabled = !entries.length;
+    if (!entries.length) {
+      el.receiveList.textContent = "No items scanned yet.";
       return;
     }
-
-    const parts = keys.map(upc => {
-      const count = receiveScans[upc];
-      const item = inventory[upc];
-      const name = item ? item.name : "(unnamed item)";
-      return `<div>- <strong>${name}</strong> [${upc}] × ${count}</div>`;
-    });
-
-    receiveList.innerHTML = parts.join("");
-    receiveApplyBtn.disabled = false;
+    el.receiveList.innerHTML = entries.map(([key, e]) => {
+      const item = inventory[e.upc];
+      return `<div class="receive-row"><div>• <strong>${esc(item ? item.name : "(unknown)")}</strong> × ${e.count} <span class="muted">→ ${esc(e.loc)}</span></div>
+        <div><button class="link-btn rcv-minus" data-key="${esc(key)}" title="Remove one">−1</button><button class="link-btn rcv-remove" data-key="${esc(key)}" title="Remove">✕</button></div></div>`;
+    }).join("");
+    el.receiveList.querySelectorAll(".rcv-minus").forEach(b => b.addEventListener("click", () => {
+      const k = b.getAttribute("data-key");
+      if (receiveScans[k] && --receiveScans[k].count <= 0) delete receiveScans[k];
+      renderReceiveList();
+    }));
+    el.receiveList.querySelectorAll(".rcv-remove").forEach(b => b.addEventListener("click", () => {
+      delete receiveScans[b.getAttribute("data-key")];
+      renderReceiveList();
+    }));
   }
 
-  function searchInventoryItems(query) {
-    if (!query || query.trim().length < 1) {
-      return [];
-    }
+  el.receiveApplyBtn.addEventListener("click", () => {
+    const now = new Date().toISOString();
+    let units = 0;
+    Object.values(receiveScans).forEach(e => {
+      if (!inventory[e.upc]) return;
+      units += adjustStock(e.upc, e.loc, e.count, "receive");
+      inventory[e.upc].last_added = now;
+      markDirty(e.upc);
+    });
+    receiveScans = {};
+    renderReceiveList();
+    commit();
+    setStatus(el.receiveStatus, `✅ Inventory updated (+${units} units).`, "ok");
+  });
 
-    const searchTerm = query.toLowerCase().trim();
-    const items = inventoryArray();
-    console.log("Searching in", items.length, "items for:", searchTerm);
-    
-    return items.filter(item => {
-      // Search in name, brand, category, and UPC
-      const name = (item.name || "").toLowerCase();
-      const brand = (item.brand || "").toLowerCase();
-      const category = (item.category || "").toLowerCase();
-      const upc = String(item.upc || "").toLowerCase();
-      const location = (item.location || "").toLowerCase();
-      
-      return name.includes(searchTerm) || 
-             brand.includes(searchTerm) || 
-             category.includes(searchTerm) ||
-             location.includes(searchTerm) ||
-             upc.includes(searchTerm);
-    }).slice(0, 20); // Limit to 20 results
+  el.receiveClearListBtn.addEventListener("click", () => {
+    if (!confirm("Clear the scanned list without applying it?")) return;
+    receiveScans = {};
+    renderReceiveList();
+    setStatus(el.receiveStatus, "List cleared.", null);
+  });
+
+  function submitReceiveManual() {
+    const v = el.receiveManualUpc.value;
+    el.receiveManualUpc.value = "";
+    addReceiveScan(v);
+    if (!anyModalOpen()) el.receiveManualUpc.focus();
+  }
+  el.receiveManualBtn.addEventListener("click", submitReceiveManual);
+  el.receiveManualUpc.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); submitReceiveManual(); } });
+  el.receiveClearBtn.addEventListener("click", () => { el.receiveManualUpc.value = ""; el.receiveManualUpc.focus(); });
+
+  function searchInventoryItems(query) {
+    const q = (query || "").toLowerCase().trim();
+    if (!q) return [];
+    return inventoryArray().filter(item =>
+      [item.name, item.brand, item.category, item.upc].some(f => String(f || "").toLowerCase().includes(q))
+    ).slice(0, 20);
   }
 
   function renderReceiveSearchResults(items) {
-    const resultsDiv = $("receiveSearchResults");
-    console.log("renderReceiveSearchResults called with items:", items);
-    console.log("resultsDiv element:", resultsDiv);
-    
-    if (!items || items.length === 0) {
-      console.log("No items found, showing empty message");
-      resultsDiv.innerHTML = '<div class="search-empty">No items found. Try a different search term.</div>';
-      resultsDiv.classList.remove("hidden");
+    const box = el.receiveSearchResults;
+    if (!items.length) {
+      box.innerHTML = '<div class="search-empty">No items found. Try a different search term.</div>';
+      box.classList.remove("hidden");
       return;
     }
-
-    console.log("Rendering", items.length, "results");
-    const html = items.map(item => {
-      const categoryClass = `chip-cat-${(item.category || 'other').toLowerCase()}`;
-      return `
-        <div class="search-result-item" data-upc="${item.upc}">
-          <div class="search-result-name">${item.name || 'Unnamed Item'}</div>
-          <div class="search-result-details">
-            <span class="chip ${categoryClass}">${item.category || 'Other'}</span>
-            <span>${item.brand || ''}</span>
-            <span>${item.size || ''}</span>
-            <span>📍 ${item.location || 'Office Stock'}</span>
-            <span>Stock: ${item.qty || 0}</span>
-            <span class="small-text" style="color: var(--text-muted);">${item.upc}</span>
-          </div>
+    box.innerHTML = items.map(item => `
+      <div class="search-result-item" data-upc="${esc(item.upc)}">
+        <div class="search-result-name">${esc(item.name || "Unnamed Item")}</div>
+        <div class="search-result-details">
+          <span class="${getCategoryChipClass(item.category)}">${esc(item.category || "Other")}</span>
+          <span>${esc(item.brand)}</span>
+          <span>${esc(item.size)}</span>
+          <span>Stock: ${item.type === "case" ? "case" : totalQty(item)}</span>
+          <span class="small-text muted">${esc(item.upc)}</span>
         </div>
-      `;
-    }).join("");
-
-    resultsDiv.innerHTML = html;
-    resultsDiv.classList.remove("hidden");
-    console.log("Results div updated, hidden class removed");
-
-    // Add click handlers to each result
-    resultsDiv.querySelectorAll(".search-result-item").forEach(el => {
-      el.addEventListener("click", () => {
-        const upc = el.getAttribute("data-upc");
-        addReceiveScan(upc);
-        $("receiveSearchInput").value = "";
-        resultsDiv.classList.add("hidden");
-        setStatus(receiveStatus, `✅ Added to receive list`, "ok");
-        setTimeout(() => setStatus(receiveStatus, "", null), 2000);
-      });
-    });
+      </div>`).join("");
+    box.classList.remove("hidden");
+    box.querySelectorAll(".search-result-item").forEach(node => node.addEventListener("click", () => {
+      addReceiveScan(node.getAttribute("data-upc"));
+      el.receiveSearchInput.value = "";
+      box.classList.add("hidden");
+    }));
   }
 
-  receiveManualBtn.addEventListener("click", () => {
-    const upc = receiveManualUpc.value;
-    addReceiveScan(upc);
-    receiveManualUpc.value = "";
-    receiveManualUpc.focus();
-  });
-
-  const receiveClearBtn = $("receiveClearBtn");
-  receiveClearBtn.addEventListener("click", () => {
-    receiveManualUpc.value = "";
-    receiveManualUpc.focus();
-  });
-
-  // Search as user types (with debounce)
   let searchDebounceTimer = null;
-  
-  if (receiveSearchInput) {
-    receiveSearchInput.addEventListener("input", (e) => {
-      console.log("Search input event triggered, value:", e.target.value);
-      clearTimeout(searchDebounceTimer);
-      const query = e.target.value;
-      
-      if (!query || query.trim().length === 0) {
-        receiveSearchResults.classList.add("hidden");
-        return;
-      }
-
-      searchDebounceTimer = setTimeout(() => {
-        console.log("Searching for:", query);
-        const results = searchInventoryItems(query);
-        console.log("Search results:", results);
-        renderReceiveSearchResults(results);
-      }, 300);
-    });
-  }
-
-  // Clear search
-  if (receiveSearchClearBtn) {
-    receiveSearchClearBtn.addEventListener("click", () => {
-      receiveSearchInput.value = "";
-      receiveSearchResults.classList.add("hidden");
-      receiveSearchInput.focus();
-    });
-  }
-
-  // Handle Enter key in search
-  if (receiveSearchInput) {
-    receiveSearchInput.addEventListener("keypress", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        const results = searchInventoryItems(receiveSearchInput.value);
-        if (results && results.length > 0) {
-          // Auto-select first result on Enter
-          addReceiveScan(results[0].upc);
-          receiveSearchInput.value = "";
-          receiveSearchResults.classList.add("hidden");
-          setStatus(receiveStatus, `✅ Added to receive list`, "ok");
-          setTimeout(() => setStatus(receiveStatus, "", null), 2000);
-        }
-      }
-    });
-  }
-
-  receiveApplyBtn.addEventListener("click", () => {
-    const now = new Date();
-    Object.keys(receiveScans).forEach(upc => {
-      const count = receiveScans[upc];
-      const item = inventory[upc];
-      if (!item) return;
-      item.qty = Number(item.qty || 0) + count;
-      item.last_added = now.toISOString();
-    });
-    saveInventoryToStorage();
-    receiveScans = {};
-    renderReceiveList();
-    renderInventoryTable();
-    updateSummaryLine();
-    setStatus(receiveStatus, "Inventory updated.", "ok");
+  el.receiveSearchInput.addEventListener("input", (e) => {
+    clearTimeout(searchDebounceTimer);
+    const q = e.target.value;
+    if (!q.trim()) { el.receiveSearchResults.classList.add("hidden"); return; }
+    searchDebounceTimer = setTimeout(() => renderReceiveSearchResults(searchInventoryItems(q)), 250);
+  });
+  el.receiveSearchInput.addEventListener("keydown", (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    const q = el.receiveSearchInput.value.trim();
+    const exact = inventory[normalizeUpc(q)];
+    const results = exact ? [exact] : searchInventoryItems(q);
+    if (results.length) addReceiveScan(results[0].upc);
+    el.receiveSearchInput.value = "";
+    el.receiveSearchResults.classList.add("hidden");
+  });
+  el.receiveSearchClearBtn.addEventListener("click", () => {
+    el.receiveSearchInput.value = "";
+    el.receiveSearchResults.classList.add("hidden");
+    el.receiveSearchInput.focus();
   });
 
   /***************
    * USE ITEM
    ***************/
-  function useOne(upc) {
-    if (!upc) return;
-    upc = upc.trim();
-    const item = inventory[upc];
-    if (!item) {
-      setStatus(useStatus, "UPC not found. Scan it in Receive Stock first.", "error");
-      return;
-    }
-
-    // Check location filter
-    const selectedLocation = useLocationSelect ? useLocationSelect.value : "";
-    if (selectedLocation && item.location !== selectedLocation) {
-      setStatus(useStatus, `⚠️ This item is at "${item.location}" but you selected "${selectedLocation}". Item not used.`, "error");
-      return;
-    }
-
-    // Check if this is a case UPC
-    if (item.type === "case") {
-      const unitUpc = item.unitUpc;
-      const unitsPerCase = item.unitsPerCase || 1;
-      
-      // Check if unit UPC exists
-      const unitItem = inventory[unitUpc];
-      if (!unitItem) {
-        setStatus(useStatus, `⚠️ Unit UPC ${unitUpc} not found.`, "error");
-        return;
-      }
-
-      // Check location filter for unit item
-      if (selectedLocation && unitItem.location !== selectedLocation) {
-        setStatus(useStatus, `⚠️ Unit item is at "${unitItem.location}" but you selected "${selectedLocation}". Item not used.`, "error");
-        return;
-      }
-
-      const before = Number(unitItem.qty || 0);
-      if (before < unitsPerCase) {
-        setStatus(useStatus, `⚠️ Insufficient stock. Need ${unitsPerCase} units but only ${before} available.`, "error");
-        return;
-      }
-
-      const after = before - unitsPerCase;
-      unitItem.qty = after;
-      unitItem.last_used = new Date().toISOString();
-      saveInventoryToStorage();
-      renderInventoryTable();
-      updateSummaryLine();
-
-      let msg = `📦 Used 1 case (${unitsPerCase} units) of ${unitItem.name}`;
-      if (selectedLocation) msg += ` from ${selectedLocation}`;
-      msg += ` — now ${after} units.`;
-      if (after === 0) msg += " ⚠ Out of stock.";
-      else if (unitItem.par && after < unitItem.par) msg += " ⚠ Below par.";
-      setStatus(useStatus, msg, after === 0 || (unitItem.par && after < unitItem.par) ? "error" : "ok");
-      return;
-    }
-
-    // Regular unit use
-    const before = Number(item.qty || 0);
-    const after = Math.max(0, before - 1);
-    item.qty = after;
-    item.last_used = new Date().toISOString();
-    saveInventoryToStorage();
-    renderInventoryTable();
-    updateSummaryLine();
-
-    let msg = `Used 1 of ${item.name || "(item)"}`;
-    if (selectedLocation) msg += ` from ${selectedLocation}`;
-    msg += ` — now ${after}.`;
-    if (after === 0) msg += " ⚠ Out of stock.";
-    else if (item.par && after < item.par) msg += " ⚠ Below par.";
-    setStatus(useStatus, msg, after === 0 || (item.par && after < item.par) ? "error" : "ok");
+  function pickUseLocation(item, needed) {
+    const selected = el.useLocationSelect.value;
+    if (selected) return selected;
+    return LOCATIONS.find(l => qtyAt(item, l) >= needed) || null;
   }
 
-  useManualBtn.addEventListener("click", () => {
-    const upc = useManualUpc.value;
-    useOne(upc);
-    useManualUpc.value = "";
-    useManualUpc.focus();
-  });
+  function useOne(rawUpc) {
+    const upc = normalizeUpc(rawUpc);
+    if (!upc) return;
+    const item = inventory[upc];
+    if (!item) {
+      setStatus(el.useStatus, `UPC ${upc} not found. Add it in Receive Stock first.`, "error");
+      return;
+    }
+    let target = item, units = 1, label = "1";
+    if (item.type === "case") {
+      target = inventory[item.unitUpc];
+      if (!target) {
+        setStatus(el.useStatus, `⚠️ Unit UPC ${item.unitUpc} not found.`, "error");
+        return;
+      }
+      units = item.unitsPerCase || 1;
+      label = `1 case (${units} units)`;
+    }
+    const loc = pickUseLocation(target, units);
+    if (!loc) {
+      setStatus(el.useStatus, `⚠️ No location has ${units} of ${target.name}. Nothing was subtracted.`, "error");
+      return;
+    }
+    const before = qtyAt(target, loc);
+    if (before < units) {
+      setStatus(el.useStatus, `⚠️ ${loc} only has ${before} of ${target.name}. Nothing was subtracted.`, "error");
+      return;
+    }
+    adjustStock(target.upc, loc, -units, "use");
+    target.last_used = new Date().toISOString();
+    markDirty(target.upc);
+    commit();
+    const after = qtyAt(target, loc);
+    const total = totalQty(target);
+    let msg = `Used ${label} of ${target.name} from ${loc} — ${after} left there, ${total} total.`;
+    const lvl = stockLevel(target);
+    if (lvl === "zero") msg += " ⚠ Out of stock.";
+    else if (lvl === "low") msg += " ⚠ Below par.";
+    setStatus(el.useStatus, msg, lvl === "ok" ? "ok" : "error");
+  }
 
-  const useClearBtn = $("useClearBtn");
-  useClearBtn.addEventListener("click", () => {
-    useManualUpc.value = "";
-    useManualUpc.focus();
+  function submitUseManual() {
+    const v = el.useManualUpc.value;
+    el.useManualUpc.value = "";
+    useOne(v);
+    el.useManualUpc.focus();
+  }
+  el.useManualBtn.addEventListener("click", submitUseManual);
+  el.useManualUpc.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); submitUseManual(); } });
+  el.useClearBtn.addEventListener("click", () => { el.useManualUpc.value = ""; el.useManualUpc.focus(); });
+
+  /***************
+   * MOVE ITEM
+   ***************/
+  function lookupItemForMove(rawUpc) {
+    const upc = normalizeUpc(rawUpc);
+    if (!upc) return;
+    const item = inventory[upc];
+    el.moveItemInfo.classList.add("hidden");
+    currentMove = null;
+    if (!item) {
+      setStatus(el.moveStatus, `UPC ${upc} not found. Add it in Receive Stock first.`, "error");
+      return;
+    }
+    let target = item, step = 1, label = item.name || "(unnamed item)";
+    if (item.type === "case") {
+      target = inventory[item.unitUpc];
+      if (!target) {
+        setStatus(el.moveStatus, `⚠️ Unit UPC ${item.unitUpc} not found.`, "error");
+        return;
+      }
+      step = item.unitsPerCase || 1;
+      label = `${item.name} [case = ${step} × ${target.name}]`;
+    }
+    const sources = LOCATIONS.filter(l => qtyAt(target, l) > 0);
+    if (!sources.length) {
+      setStatus(el.moveStatus, `${target.name} has no stock to move.`, "error");
+      return;
+    }
+    currentMove = { upc: target.upc, step };
+    el.moveItemName.textContent = label;
+    el.moveItemLocation.innerHTML = "<strong>On hand:</strong> " +
+      LOCATIONS.map(l => `${esc(l)} ${qtyAt(target, l)}`).join(" • ");
+    el.moveFromLocation.innerHTML = sources.map(l => `<option value="${esc(l)}">${esc(l)} (${qtyAt(target, l)})</option>`).join("");
+    el.moveFromLocation.value = sources.reduce((a, b) => qtyAt(target, b) > qtyAt(target, a) ? b : a);
+    el.moveToLocation.value = "";
+    el.moveQtyLabel.textContent = step > 1 ? `Units (case = ${step})` : "Quantity";
+    syncMoveQtyLimits();
+    el.moveQuantity.value = String(Math.min(step, qtyAt(target, el.moveFromLocation.value)));
+    el.moveItemInfo.classList.remove("hidden");
+    setStatus(el.moveStatus, "✅ Item found. Choose destination and quantity.", "ok");
+  }
+
+  function syncMoveQtyLimits() {
+    if (!currentMove) return;
+    const max = qtyAt(inventory[currentMove.upc], el.moveFromLocation.value);
+    el.moveQuantity.max = String(max);
+    if (toInt(el.moveQuantity.value) > max) el.moveQuantity.value = String(max);
+  }
+  el.moveFromLocation.addEventListener("change", syncMoveQtyLimits);
+
+  function submitMoveLookup() {
+    const v = el.moveManualUpc.value;
+    el.moveManualUpc.value = "";
+    lookupItemForMove(v);
+  }
+  el.moveLookupBtn.addEventListener("click", submitMoveLookup);
+  el.moveManualUpc.addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); submitMoveLookup(); } });
+  el.moveClearBtn.addEventListener("click", () => { el.moveManualUpc.value = ""; el.moveManualUpc.focus(); });
+
+  el.moveExecuteBtn.addEventListener("click", () => {
+    if (!currentMove || !inventory[currentMove.upc]) {
+      setStatus(el.moveStatus, "No item selected.", "error");
+      return;
+    }
+    const item = inventory[currentMove.upc];
+    const from = el.moveFromLocation.value;
+    const to = el.moveToLocation.value;
+    const qty = toInt(el.moveQuantity.value);
+    if (!to) return setStatus(el.moveStatus, "Please select a destination.", "error");
+    if (to === from) return setStatus(el.moveStatus, "Destination is the same as the source.", "error");
+    if (qty < 1) return setStatus(el.moveStatus, "Please enter a valid quantity.", "error");
+    const available = qtyAt(item, from);
+    if (qty > available) return setStatus(el.moveStatus, `Only ${available} at ${from}.`, "error");
+
+    adjustStock(item.upc, from, -qty, `move to ${to}`);
+    adjustStock(item.upc, to, qty, `move from ${from}`);
+    item.last_moved = new Date().toISOString();
+    markDirty(item.upc);
+    commit();
+    setStatus(el.moveStatus, `✅ Moved ${qty} × ${item.name}: ${from} → ${to}. (${from}: ${qtyAt(item, from)}, ${to}: ${qtyAt(item, to)})`, "ok");
+    el.moveItemInfo.classList.add("hidden");
+    currentMove = null;
   });
 
   /***************
    * QUAGGA SCANNER
    ***************/
+  const scanEls = {
+    receive: () => ({ wrapper: el.receiveVideoWrapper, status: el.receiveStatus, start: el.startReceiveScanBtn, stop: el.stopReceiveScanBtn, torch: el.toggleReceiveTorchBtn }),
+    use:     () => ({ wrapper: el.useVideoWrapper, status: el.useStatus, start: el.startUseScanBtn, stop: el.stopUseScanBtn, torch: el.toggleUseTorchBtn }),
+    move:    () => ({ wrapper: el.moveVideoWrapper, status: el.moveStatus, start: el.startMoveScanBtn, stop: el.stopMoveScanBtn, torch: el.toggleMoveTorchBtn })
+  };
+
   function isHighConfidence(result) {
     if (!result.codeResult || !result.codeResult.decodedCodes) return false;
     const codes = result.codeResult.decodedCodes.filter(c => typeof c.error === "number");
-    if (codes.length === 0) return true; // If no errors, accept it
-    const avgError = codes.reduce((acc, c) => acc + c.error, 0) / codes.length;
-    return avgError < 0.15; // More lenient threshold
+    if (!codes.length) return true;
+    return codes.reduce((acc, c) => acc + c.error, 0) / codes.length < 0.15;
+  }
+
+  function resetScanUi(mode) {
+    const s = scanEls[mode]();
+    s.wrapper.classList.add("hidden");
+    s.start.disabled = false;
+    s.stop.disabled = true;
+    s.torch.disabled = true;
+    s.torch.textContent = "Flash";
   }
 
   async function startScanner(mode) {
-    console.log("Starting scanner in mode:", mode);
-    
-    if (currentScanMode) {
-      console.log("Scanner already active, stopping first");
-      stopScanner();
-      // Wait a bit for cleanup
-      setTimeout(() => startScanner(mode), 300);
+    if (typeof Quagga === "undefined") {
+      setStatus(scanEls[mode]().status, "Camera scanner library didn't load (offline?). Use a handheld scanner or type the UPC.", "error");
       return;
     }
-    
+    if (currentScanMode) stopScanner();
+    if (!quaggaHandlerAttached) {
+      Quagga.onDetected(onQuaggaDetected);   // attached once; handler checks currentScanMode
+      quaggaHandlerAttached = true;
+    }
     currentScanMode = mode;
     torchOn = false;
+    const s = scanEls[mode]();
+    s.wrapper.classList.remove("hidden");
+    s.start.disabled = true;
+    s.stop.disabled = false;
+    s.torch.disabled = true;
+    setStatus(s.status, "Requesting camera access…", null);
 
-    const wrapper = mode === "receive" ? receiveVideoWrapper : (mode === "use" ? useVideoWrapper : moveVideoWrapper);
-    const statusEl = mode === "receive" ? receiveStatus : (mode === "use" ? useStatus : moveStatus);
-    const startBtn = mode === "receive" ? startReceiveScanBtn : (mode === "use" ? startUseScanBtn : startMoveScanBtn);
-    const stopBtn = mode === "receive" ? stopReceiveScanBtn : (mode === "use" ? stopUseScanBtn : stopMoveScanBtn);
-    const torchBtn = mode === "receive" ? toggleReceiveTorchBtn : (mode === "use" ? toggleUseTorchBtn : toggleMoveTorchBtn);
-
-    console.log("Showing camera wrapper");
-    wrapper.classList.remove("hidden");
-    startBtn.disabled = true;
-    stopBtn.disabled = false;
-    torchBtn.disabled = true;
-    torchBtn.textContent = "Flash";
-
-    setStatus(statusEl, "Requesting camera access…", null);
-
-    // Try to prompt for camera permission first
-    try {
-      console.log("Checking camera permissions...");
-      const testStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
-      console.log("Camera permission granted, stopping test stream");
-      testStream.getTracks().forEach(track => track.stop());
-    } catch (permErr) {
-      console.error("Camera permission error:", permErr);
-      let errorMsg = "Camera access denied. ";
-      if (permErr.name === "NotAllowedError" || permErr.name === "PermissionDeniedError") {
-        errorMsg += "Please check browser settings and allow camera access.";
-      } else if (permErr.name === "NotFoundError" || permErr.name === "DevicesNotFoundError") {
-        errorMsg += "No camera found on this device.";
-      } else if (permErr.name === "NotReadableError" || permErr.name === "TrackStartError") {
-        errorMsg += "Camera is in use by another app.";
-      } else if (permErr.name === "NotSupportedError" || permErr.name === "TypeError") {
-        errorMsg += "Camera not supported. Use HTTPS or localhost.";
-      } else {
-        errorMsg += `Error: ${permErr.name} - ${permErr.message}`;
-      }
-      setStatus(statusEl, errorMsg, "error");
-      wrapper.classList.add("hidden");
-      startBtn.disabled = false;
-      stopBtn.disabled = true;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      setStatus(s.status, "Camera not available. The page must be opened over HTTPS.", "error");
       currentScanMode = null;
+      resetScanUi(mode);
       return;
     }
 
-    const config = {
+    Quagga.init({
       inputStream: {
         type: "LiveStream",
-        constraints: {
-          facingMode: "environment",
-          width: { min: 640, ideal: 1280, max: 1920 },
-          height: { min: 480, ideal: 720, max: 1080 }
-        },
-        target: wrapper,
+        constraints: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 720 } },
+        target: s.wrapper,
         area: { top: "15%", right: "15%", left: "15%", bottom: "15%" }
       },
-      locator: {
-        patchSize: "medium",
-        halfSample: true
-      },
-      decoder: {
-        readers: [
-          "upc_reader",
-          "upc_e_reader",
-          "ean_reader",
-          "ean_8_reader",
-          "code_128_reader"
-        ],
-        multiple: false
-      },
+      locator: { patchSize: "medium", halfSample: true },
+      decoder: { readers: ["upc_reader", "upc_e_reader", "ean_reader", "ean_8_reader", "code_128_reader"], multiple: false },
       locate: true,
-      numOfWorkers: navigator.hardwareConcurrency || 2,
+      numOfWorkers: 0,
       frequency: 10
-    };
-
-    Quagga.init(config, function(err) {
-      // Check if mode changed during init
+    }, function (err) {
       if (currentScanMode !== mode) {
-        console.log("Mode changed during init, aborting");
+        try { Quagga.stop(); } catch (e) { /* ignore */ }
         return;
       }
-
       if (err) {
         console.error("Quagga init error:", err);
-        console.error("Error name:", err.name);
-        console.error("Error message:", err.message);
-        let errorMsg = "Camera initialization failed. ";
-        if (err.name === "NotAllowedError" || err.name === "PermissionDeniedError") {
-          errorMsg += "Check browser settings for camera permission.";
-        } else if (err.name === "NotFoundError" || err.name === "DevicesNotFoundError") {
-          errorMsg += "No camera device found.";
-        } else if (err.name === "NotReadableError" || err.name === "TrackStartError") {
-          errorMsg += "Camera is in use by another application.";
-        } else if (err.name === "OverconstrainedError") {
-          errorMsg += "Camera doesn't meet minimum requirements.";
-        } else {
-          errorMsg += `${err.name || "Error"}: ${err.message || "Unknown error"}`;
-        }
-        setStatus(statusEl, errorMsg, "error");
-        
-        // Clean up UI
-        wrapper.classList.add("hidden");
-        startBtn.disabled = false;
-        stopBtn.disabled = true;
+        const name = err.name || "";
+        let msg = "Camera failed to start. ";
+        if (name === "NotAllowedError" || name === "PermissionDeniedError") msg += "Allow camera access in your browser settings.";
+        else if (name === "NotFoundError" || name === "DevicesNotFoundError") msg += "No camera found.";
+        else if (name === "NotReadableError" || name === "TrackStartError") msg += "Camera is in use by another app.";
+        else msg += (err.message || String(err));
+        setStatus(s.status, msg, "error");
         currentScanMode = null;
+        resetScanUi(mode);
         return;
       }
-      
-      console.log("Quagga initialized successfully");
       quaggaInitialized = true;
-      
-      try {
-        Quagga.start();
-        console.log("Quagga started successfully");
-        
-        setStatus(
-          statusEl,
-          mode === "receive"
-            ? "✅ Camera ready. Point at barcode to scan."
-            : "✅ Camera ready. Point at barcode to scan.",
-          "ok"
-        );
-
-        const track = Quagga.CameraAccess &&
-                      Quagga.CameraAccess.getActiveTrack &&
-                      Quagga.CameraAccess.getActiveTrack();
-        if (track && track.getCapabilities) {
-          const caps = track.getCapabilities();
-          if (caps && caps.torch) {
-            torchBtn.disabled = false;
-          }
-        }
-      } catch (startErr) {
-        console.error("Quagga start error:", startErr);
-        setStatus(statusEl, "Failed to start camera: " + startErr.message, "error");
-        quaggaInitialized = false;
-        wrapper.classList.add("hidden");
-        startBtn.disabled = false;
-        stopBtn.disabled = true;
-        currentScanMode = null;
+      Quagga.start();
+      setStatus(s.status, "✅ Camera ready. Point at a barcode.", "ok");
+      const track = Quagga.CameraAccess && Quagga.CameraAccess.getActiveTrack && Quagga.CameraAccess.getActiveTrack();
+      if (track && track.getCapabilities) {
+        const caps = track.getCapabilities();
+        if (caps && caps.torch) s.torch.disabled = false;
       }
     });
-
-    Quagga.onDetected(onQuaggaDetected);
   }
 
   function onQuaggaDetected(result) {
-    if (!result || !result.codeResult || !result.codeResult.code) return;
+    if (!currentScanMode || !result || !result.codeResult || !result.codeResult.code) return;
+    if (!isHighConfidence(result)) return;
+    const code = normalizeUpc(result.codeResult.code);
+    if (code.length === 12 && !isValidUPC(code)) return;
+    if (code.length < 8 || code.length > 13) return;
 
-    // Log for debugging
-    console.log("Barcode detected:", result.codeResult.code, "Format:", result.codeResult.format);
-
-    if (!isHighConfidence(result)) {
-      console.log("Low confidence scan, skipping");
-      return;
-    }
-
-    let code = String(result.codeResult.code).trim();
-    if (!code) return;
-
-    // Remove leading 0 for UPC-A encoded as EAN-13
-    if (code.length === 13 && code.startsWith("0")) {
-      code = code.substring(1);
-    }
-
-    // Accept various barcode lengths
-    if (code.length === 12) {
-      if (!isValidUPC(code)) {
-        console.warn("Invalid UPC checksum:", code);
-        return;
-      }
-    } else if (code.length < 8 || code.length > 13) {
-      console.warn("Invalid barcode length:", code.length);
-      return;
-    }
-
+    // Cooldown: while the same barcode stays in view it keeps being detected; only count it
+    // again after it has been out of view for CAMERA_COOLDOWN_MS.
     const now = Date.now();
-    if (lastScanCode === code && now - lastScanTime < 750) {
-      return;
-    }
-    lastScanCode = code;
-    lastScanTime = now;
+    const seen = lastSeenCode[code];
+    lastSeenCode[code] = now;
+    if (seen && now - seen < CAMERA_COOLDOWN_MS) return;
+    if (anyModalOpen()) return;   // don't act on scans while a form is open
 
-    console.log("✅ Barcode accepted:", code);
-
-    if (navigator.vibrate) {
-      navigator.vibrate(80);
-    }
+    if (navigator.vibrate) navigator.vibrate(80);
     playBeep();
-
-    if (currentScanMode === "receive") {
-      addReceiveScan(code);
-    } else if (currentScanMode === "use") {
-      useOne(code);
-    } else if (currentScanMode === "move") {
-      lookupItemForMove(code);
-    }
+    if (currentScanMode === "receive") addReceiveScan(code);
+    else if (currentScanMode === "use") useOne(code);
+    else if (currentScanMode === "move") lookupItemForMove(code);
   }
 
   function toggleTorch(mode) {
-    const statusEl = mode === "receive" ? receiveStatus : (mode === "use" ? useStatus : moveStatus);
-    const btn = mode === "receive" ? toggleReceiveTorchBtn : (mode === "use" ? toggleUseTorchBtn : toggleMoveTorchBtn);
-
-    const track = Quagga.CameraAccess &&
-                  Quagga.CameraAccess.getActiveTrack &&
-                  Quagga.CameraAccess.getActiveTrack();
-    if (!track) {
-      setStatus(statusEl, "Flash not available on this device.", "error");
+    const s = scanEls[mode]();
+    const track = typeof Quagga !== "undefined" && Quagga.CameraAccess && Quagga.CameraAccess.getActiveTrack && Quagga.CameraAccess.getActiveTrack();
+    if (!track || !track.applyConstraints) {
+      setStatus(s.status, "Flash not available on this device.", "error");
       return;
     }
-
-    if (!track.getCapabilities || !track.applyConstraints) {
-      setStatus(statusEl, "Flash not supported by this browser.", "error");
-      return;
-    }
-
-    const caps = track.getCapabilities();
-    if (!caps || !caps.torch) {
-      setStatus(statusEl, "Flash/torch not supported on this camera.", "error");
-      return;
-    }
-
     torchOn = !torchOn;
-    
-    // Try advanced constraints first, then fall back to basic
     track.applyConstraints({ advanced: [{ torch: torchOn }] })
-      .catch(() => {
-        // Fallback: try without advanced array
-        return track.applyConstraints({ torch: torchOn });
-      })
       .then(() => {
-        btn.textContent = torchOn ? "Flash On" : "Flash";
-        setStatus(statusEl, torchOn ? "✅ Flash on." : "Flash off.", "ok");
+        s.torch.textContent = torchOn ? "Flash On" : "Flash";
       })
       .catch(err => {
-        console.warn("Torch error:", err);
-        torchOn = !torchOn; // Revert on error
-        setStatus(statusEl, "⚠️ Flash error: " + (err.message || err), "error");
+        torchOn = !torchOn;
+        setStatus(s.status, "⚠️ Flash error: " + (err.message || err), "error");
       });
   }
 
   function stopScanner() {
     if (!currentScanMode) return;
-
     const mode = currentScanMode;
-    const wrapper = mode === "receive" ? receiveVideoWrapper : (mode === "use" ? useVideoWrapper : moveVideoWrapper);
-    const startBtn = mode === "receive" ? startReceiveScanBtn : (mode === "use" ? startUseScanBtn : startMoveScanBtn);
-    const stopBtn = mode === "receive" ? stopReceiveScanBtn : (mode === "use" ? stopUseScanBtn : stopMoveScanBtn);
-    const torchBtn = mode === "receive" ? toggleReceiveTorchBtn : (mode === "use" ? toggleUseTorchBtn : toggleMoveTorchBtn);
-    const statusEl = mode === "receive" ? receiveStatus : (mode === "use" ? useStatus : moveStatus);
-
-    console.log("Stopping scanner mode:", mode);
-
     currentScanMode = null;
     torchOn = false;
-
     try {
-      if (quaggaInitialized) {
-        Quagga.offDetected(onQuaggaDetected);
-        Quagga.stop();
-        quaggaInitialized = false;
-        console.log("Quagga stopped successfully");
-      }
+      if (quaggaInitialized) Quagga.stop();
     } catch (e) {
       console.error("Error stopping Quagga:", e);
-      quaggaInitialized = false;
     }
-
-    wrapper.classList.add("hidden");
-    startBtn.disabled = false;
-    stopBtn.disabled = true;
-    torchBtn.disabled = true;
-    torchBtn.textContent = "Flash";
-    setStatus(statusEl, "", null);
+    quaggaInitialized = false;
+    resetScanUi(mode);
+    setStatus(scanEls[mode]().status, "", null);
   }
 
-  startReceiveScanBtn.addEventListener("click", () => startScanner("receive"));
-  stopReceiveScanBtn.addEventListener("click", () => stopScanner());
-  startUseScanBtn.addEventListener("click", () => startScanner("use"));
-  stopUseScanBtn.addEventListener("click", () => stopScanner());
-  startMoveScanBtn.addEventListener("click", () => startScanner("move"));
-  stopMoveScanBtn.addEventListener("click", () => stopScanner());
-  toggleReceiveTorchBtn.addEventListener("click", () => toggleTorch("receive"));
-  toggleUseTorchBtn.addEventListener("click", () => toggleTorch("use"));
-  toggleMoveTorchBtn.addEventListener("click", () => toggleTorch("move"));
+  el.startReceiveScanBtn.addEventListener("click", () => startScanner("receive"));
+  el.startUseScanBtn.addEventListener("click", () => startScanner("use"));
+  el.startMoveScanBtn.addEventListener("click", () => startScanner("move"));
+  [el.stopReceiveScanBtn, el.stopUseScanBtn, el.stopMoveScanBtn].forEach(b => b.addEventListener("click", stopScanner));
+  el.toggleReceiveTorchBtn.addEventListener("click", () => toggleTorch("receive"));
+  el.toggleUseTorchBtn.addEventListener("click", () => toggleTorch("use"));
+  el.toggleMoveTorchBtn.addEventListener("click", () => toggleTorch("move"));
 
   /***************
    * MODAL: NEW / EDIT ITEM
    ***************/
-  async function openNewItem(upc, initialQty) {
+  function syncTypeFields() {
+    const isCase = el.modalType.value === "case";
+    el.caseFieldsWrapper.classList.toggle("hidden", !isCase);
+    el.createQtyLabel.textContent = isCase ? "Cases received now" : "Quantity received now";
+    el.editStockWrapper.classList.toggle("hidden", modalMode !== "edit" || isCase);
+    el.createQtyWrapper.classList.toggle("hidden", modalMode !== "create");
+  }
+
+  function syncCategoryFields() {
+    const showCustom = el.modalCategory.value === "Other";
+    el.customCategoryWrapper.style.display = showCustom ? "block" : "none";
+    if (!showCustom) el.modalCustomCategory.value = "";
+  }
+
+  function fillCommonFields(item) {
+    el.modalName.value = item.name || "";
+    el.modalType.value = item.type || "unit";
+    el.modalUnitUpc.value = item.unitUpc || "";
+    el.modalUnitsPerCase.value = item.unitsPerCase || "";
+    refreshCategoryOptions();
+    el.modalCategory.value = item.category && [...el.modalCategory.options].some(o => o.value === item.category) ? item.category : "Other";
+    el.modalCustomCategory.value = "";
+    syncCategoryFields();
+    el.modalBrand.value = item.brand || "";
+    el.modalSize.value = item.size || "";
+    el.modalUnit.value = item.unit || "";
+    el.modalPar.value = item.par ? String(item.par) : "";
+    el.modalReorder.value = item.reorder ? String(item.reorder) : "";
+    el.modalCost.value = item.cost ? String(item.cost) : "";
+    el.modalSupplier.value = item.supplier || "";
+    el.modalServing.value = item.serving || "";
+    el.modalSugarFree.checked = !!item.sugarFree;
+    el.modalNotes.value = item.notes || "";
+    setStatus(el.modalStatus, "", null);
+  }
+
+  async function openNewItem(upc) {
     modalMode = "create";
     modalUpcCurrent = upc;
-    modalModeLabel.textContent = "New Item";
-    modalTitle.textContent = "Describe this item";
-    modalSubtitle.textContent = "We’ve never seen this barcode before. Fill in the details once and we’ll remember it.";
-    modalUpc.value = upc;
-    modalName.value = "";
-    modalType.value = "unit";
-    modalUnitUpc.value = "";
-    modalUnitsPerCase.value = "";
-    modalCategory.value = "Syrup";
-    modalCustomCategory.value = "";
-    customCategoryWrapper.style.display = "none";
-    // Use the selected receive location if in receive mode
-    modalLocation.value = receiveLocationSelect ? receiveLocationSelect.value : "Office Stock";
-    modalBrand.value = "";
-    modalSize.value = "";
-    modalUnit.value = "bottle";
-    modalPar.value = "1";
-    modalQty.value = typeof initialQty === "number" ? String(initialQty) : "1";
-    modalReorder.value = "";
-    modalCost.value = "";
-    modalSupplier.value = "";
-    modalServing.value = "";
-    modalSugarFree.checked = false;
-    modalNotes.value = "";
-    setStatus(modalStatus, "", null);
-    modalDeleteBtn.classList.add("hidden");
-    $("caseFieldsWrapper").classList.add("hidden");
-    itemModalBackdrop.classList.remove("hidden");
-    
-    // Try to fetch product info from Open Food Facts
-    setStatus(modalStatus, "🔍 Looking up product information...", null);
-    const productInfo = await fetchProductInfo(upc);
-    
-    if (productInfo && productInfo.name) {
-      modalName.value = productInfo.name;
-      if (productInfo.brand) modalBrand.value = productInfo.brand;
-      if (productInfo.size) modalSize.value = productInfo.size;
-      if (productInfo.category) modalCategory.value = productInfo.category;
-      if (productInfo.serving) modalServing.value = productInfo.serving;
-      
-      setStatus(modalStatus, "✅ Product info found! Review and adjust as needed.", "ok");
+    el.modalModeLabel.textContent = "New Item";
+    el.modalTitle.textContent = "Describe this item";
+    el.modalSubtitle.textContent = "We haven't seen this barcode before. Fill in the details once and we'll remember it.";
+    el.modalUpc.value = upc;
+    fillCommonFields({ type: "unit", category: "Syrup", unit: "bottle", par: 1 });
+    el.modalReceiveLocation.value = el.receiveLocationSelect.value || "Office Stock";
+    el.modalQty.value = "1";
+    el.modalDeleteBtn.classList.add("hidden");
+    syncTypeFields();
+    el.itemModalBackdrop.classList.remove("hidden");
+    el.modalName.focus();
+
+    setStatus(el.modalStatus, "🔍 Looking up product information…", null);
+    const info = await fetchProductInfo(upc);
+    // Only fill if the same modal is still open and the user hasn't started typing a name.
+    if (modalUpcCurrent !== upc || el.itemModalBackdrop.classList.contains("hidden")) return;
+    if (info && info.name) {
+      if (!el.modalName.value) el.modalName.value = info.name;
+      if (!el.modalBrand.value && info.brand) el.modalBrand.value = info.brand;
+      if (!el.modalSize.value && info.size) el.modalSize.value = info.size;
+      if (!el.modalServing.value && info.serving) el.modalServing.value = info.serving;
+      if (info.category) { el.modalCategory.value = info.category; syncCategoryFields(); }
+      setStatus(el.modalStatus, "✅ Product info found — review and adjust as needed.", "ok");
     } else {
-      setStatus(modalStatus, "ℹ️ Product not found in database. Please fill in manually.", null);
+      setStatus(el.modalStatus, "ℹ️ Not found in the product database. Please fill in manually.", null);
     }
   }
 
@@ -2164,800 +1885,536 @@
     if (!item) return;
     modalMode = "edit";
     modalUpcCurrent = upc;
-    modalModeLabel.textContent = "Edit Item";
-    modalTitle.textContent = item.name || "Edit item";
-    modalSubtitle.textContent = "Adjust name, category, par level or quantity as needed.";
-    modalUpc.value = upc;
-    modalName.value = item.name || "";
-    modalType.value = item.type || "unit";
-    modalUnitUpc.value = item.unitUpc || "";
-    modalUnitsPerCase.value = item.unitsPerCase || "";
-    
-    // Handle category - check if it's a custom category
-    const standardCategories = ["Syrup", "Milk", "Topping", "Cup", "Other"];
-    if (item.category && !standardCategories.includes(item.category)) {
-      modalCategory.value = "Other";
-      modalCustomCategory.value = item.category;
-      customCategoryWrapper.style.display = "block";
-    } else {
-      modalCategory.value = item.category || "Other";
-      modalCustomCategory.value = "";
-      customCategoryWrapper.style.display = "none";
-    }
-    
-    modalLocation.value = item.location || "Office Stock";
-    modalBrand.value = item.brand || "";
-    modalSize.value = item.size || "";
-    modalUnit.value = item.unit || "";
-    modalPar.value = item.par != null ? String(item.par) : "";
-    modalQty.value = item.qty != null ? String(item.qty) : "";
-    modalReorder.value = item.reorder != null ? String(item.reorder) : "";
-    modalCost.value = item.cost != null ? String(item.cost) : "";
-    modalSupplier.value = item.supplier || "";
-    modalServing.value = item.serving || "";
-    modalSugarFree.checked = item.sugarFree || false;
-    modalNotes.value = item.notes || "";
-    setStatus(modalStatus, "", null);
-    modalDeleteBtn.classList.remove("hidden");
-    
-    // Show/hide case fields
-    if (item.type === "case") {
-      $("caseFieldsWrapper").classList.remove("hidden");
-    } else {
-      $("caseFieldsWrapper").classList.add("hidden");
-    }
-    
-    itemModalBackdrop.classList.remove("hidden");
+    el.modalModeLabel.textContent = "Edit Item";
+    el.modalTitle.textContent = item.name || "Edit item";
+    el.modalSubtitle.textContent = "Adjust details or correct the count at each location.";
+    el.modalUpc.value = upc;
+    fillCommonFields(item);
+    el.editStockGrid.innerHTML = LOCATIONS.map((l, i) =>
+      `<div><label for="editStock${i}">${esc(l)}</label><input id="editStock${i}" data-loc="${esc(l)}" class="edit-stock" type="number" min="0" step="1" value="${qtyAt(item, l)}" /></div>`
+    ).join("");
+    el.modalDeleteBtn.classList.remove("hidden");
+    syncTypeFields();
+    el.itemModalBackdrop.classList.remove("hidden");
   }
 
   function closeItemModal() {
-    itemModalBackdrop.classList.add("hidden");
+    el.itemModalBackdrop.classList.add("hidden");
+    modalUpcCurrent = null;
   }
 
-  modalCancelBtn.addEventListener("click", closeItemModal);
-  modalCloseBtn.addEventListener("click", closeItemModal);
+  el.modalCancelBtn.addEventListener("click", closeItemModal);
+  el.modalCloseBtn.addEventListener("click", closeItemModal);
+  el.modalType.addEventListener("change", syncTypeFields);
+  el.modalCategory.addEventListener("change", syncCategoryFields);
 
-  // Show/hide case fields when type changes
-  modalType.addEventListener("change", () => {
-    const qtyWrapper = $("qtyFieldWrapper");
-    const qtyHint = $("qtyFieldHint");
-    
-    if (modalType.value === "case") {
-      $("caseFieldsWrapper").classList.remove("hidden");
-      // Hide quantity field for cases
-      if (qtyWrapper) qtyWrapper.style.display = "none";
-    } else {
-      $("caseFieldsWrapper").classList.add("hidden");
-      // Show quantity field for units
-      if (qtyWrapper) qtyWrapper.style.display = "block";
-    }
-  });
-
-  // Show/hide custom category input when "Other" is selected
-  modalCategory.addEventListener("change", () => {
-    if (modalCategory.value === "Other") {
-      customCategoryWrapper.style.display = "block";
-    } else {
-      customCategoryWrapper.style.display = "none";
-      modalCustomCategory.value = "";
-    }
-  });
-
-  modalSaveBtn.addEventListener("click", () => {
-    const upc = (modalUpc.value || "").trim();
-    if (!upc) {
-      setStatus(modalStatus, "UPC missing.", "error");
-      return;
-    }
-    const name = modalName.value.trim();
-    const type = modalType.value;
-    const unitUpc = modalUnitUpc.value.trim();
-    const unitsPerCase = modalUnitsPerCase.value ? Number(modalUnitsPerCase.value) : 0;
-    let category = modalCategory.value;
-    
-    // Use custom category if "Other" is selected and a custom name is provided
-    if (category === "Other" && modalCustomCategory.value.trim()) {
-      category = modalCustomCategory.value.trim();
-    }
-    
-    const location = modalLocation.value;
-    const brand = modalBrand.value.trim();
-    const size = modalSize.value.trim();
-    const unit = modalUnit.value.trim() || "bottle";
-    const par = modalPar.value ? Number(modalPar.value) : 0;
-    const qty = modalQty.value ? Math.max(0, Number(modalQty.value)) : 0;
-    const reorder = modalReorder.value ? Number(modalReorder.value) : 0;
-    const cost = modalCost.value ? Number(modalCost.value) : 0;
-    const supplier = modalSupplier.value.trim();
-    const serving = modalServing.value.trim();
-    const sugarFree = modalSugarFree.checked;
-    const notes = modalNotes.value.trim();
+  el.modalSaveBtn.addEventListener("click", () => {
+    const upc = normalizeUpc(el.modalUpc.value);
+    if (!upc) return setStatus(el.modalStatus, "UPC missing.", "error");
+    const name = el.modalName.value.trim();
+    if (!name) return setStatus(el.modalStatus, "Give this item a name.", "error");
+    const type = el.modalType.value === "case" ? "case" : "unit";
+    const unitUpc = normalizeUpc(el.modalUnitUpc.value);
+    const unitsPerCase = toInt(el.modalUnitsPerCase.value);
+    let category = el.modalCategory.value;
+    if (category === "Other" && el.modalCustomCategory.value.trim()) category = el.modalCustomCategory.value.trim();
     const now = new Date().toISOString();
 
-    if (!name) {
-      setStatus(modalStatus, "Give this item a name.", "error");
-      return;
-    }
+    const fields = {
+      name, type, category,
+      unitUpc: type === "case" ? unitUpc : "",
+      unitsPerCase: type === "case" ? unitsPerCase : "",
+      brand: el.modalBrand.value.trim(),
+      size: el.modalSize.value.trim(),
+      unit: el.modalUnit.value.trim() || (type === "case" ? "case" : "bottle"),
+      par: Math.max(0, toInt(el.modalPar.value)),
+      reorder: Math.max(0, toInt(el.modalReorder.value)),
+      cost: Math.max(0, toNum(el.modalCost.value)),
+      supplier: el.modalSupplier.value.trim(),
+      serving: el.modalServing.value.trim(),
+      sugarFree: el.modalSugarFree.checked,
+      notes: el.modalNotes.value.trim()
+    };
 
-    // Validate case-specific fields
     if (type === "case") {
-      if (!unitUpc) {
-        setStatus(modalStatus, "Case UPC requires a unit UPC.", "error");
-        return;
-      }
-      if (!unitsPerCase || unitsPerCase < 1) {
-        setStatus(modalStatus, "Units per case must be at least 1.", "error");
-        return;
-      }
-      // Check if unit UPC exists or will be created
+      if (!unitUpc) return setStatus(el.modalStatus, "A case needs the UPC of the unit it contains.", "error");
+      if (unitUpc === upc) return setStatus(el.modalStatus, "The unit UPC must be different from the case UPC.", "error");
+      if (unitsPerCase < 1) return setStatus(el.modalStatus, "Units per case must be at least 1.", "error");
+      if (inventory[unitUpc] && inventory[unitUpc].type === "case") return setStatus(el.modalStatus, "The unit UPC points at another case.", "error");
       if (!inventory[unitUpc]) {
-        const confirmCreate = confirm(`Unit UPC ${unitUpc} doesn't exist yet. Create it now?`);
-        if (!confirmCreate) {
-          setStatus(modalStatus, "Cannot create case without a unit UPC.", "error");
-          return;
+        if (!confirm(`Unit UPC ${unitUpc} doesn't exist yet. Create it now?`)) {
+          return setStatus(el.modalStatus, "Cannot create a case without its unit item.", "error");
         }
-        // Create minimal unit item
-        inventory[unitUpc] = {
-          upc: unitUpc,
-          name: name.replace(/\s*[-–—]\s*case$/i, "").trim() || name,
-          type: "unit",
-          category,
-          location,
-          brand,
-          size,
-          unit,
-          qty: 0,
-          par,
-          reorder,
-          cost: cost > 0 ? (cost / unitsPerCase) : 0,
-          supplier,
-          serving,
-          sugarFree,
-          notes: "Auto-created from case UPC",
-          last_added: now
-        };
+        inventory[unitUpc] = normalizeItem(Object.assign({}, fields, {
+          upc: unitUpc, type: "unit",
+          name: name.replace(/\s*[-–—]?\s*case$/i, "").trim() || name,
+          unit: "bottle",
+          cost: fields.cost > 0 ? +(fields.cost / unitsPerCase).toFixed(2) : 0,
+          notes: "Auto-created from case UPC " + upc
+        }));
+        markDirty(unitUpc);
       }
     }
 
     if (modalMode === "create") {
-      inventory[upc] = {
-        upc,
-        name,
-        type: type || "unit",
-        unitUpc: type === "case" ? unitUpc : undefined,
-        unitsPerCase: type === "case" ? unitsPerCase : undefined,
-        category,
-        location,
-        brand,
-        size,
-        unit,
-        par,
-        qty: type === "case" ? 0 : qty, // Cases don't have their own qty
-        reorder,
-        cost,
-        supplier,
-        serving,
-        sugarFree,
-        notes,
-        last_added: now
-      };
-      if (!receiveScans[upc] && qty > 0 && type !== "case") {
-        receiveScans[upc] = qty;
+      if (inventory[upc]) return setStatus(el.modalStatus, "That UPC already exists. Close and use Edit instead.", "error");
+      inventory[upc] = normalizeItem(Object.assign({ upc, last_added: "" }, fields));
+      markDirty(upc);
+      // Quantity received goes on the receive list (applied with "Apply to Inventory") — never counted twice.
+      const received = Math.max(0, toInt(el.modalQty.value));
+      const loc = el.modalReceiveLocation.value || "Office Stock";
+      if (received > 0) {
+        if (type === "case") queueReceive(unitUpc, loc, received * unitsPerCase);
+        else queueReceive(upc, loc, received);
       }
-      setStatus(modalStatus, type === "case" ? "Case UPC created." : "Item created.", "ok");
+      setStatus(el.receiveStatus, received > 0 ? `✅ ${name} saved and added to the receive list — tap Apply to Inventory.` : `✅ ${name} saved.`, "ok");
     } else {
-      const item = inventory[upc] || { upc };
-      item.name = name;
-      item.type = type || "unit";
-      item.unitUpc = type === "case" ? unitUpc : undefined;
-      item.unitsPerCase = type === "case" ? unitsPerCase : undefined;
-      item.category = category;
-      item.location = location;
-      item.brand = brand;
-      item.size = size;
-      item.unit = unit;
-      item.par = par;
-      item.qty = qty;
-      item.reorder = reorder;
-      item.cost = cost;
-      item.supplier = supplier;
-      item.serving = serving;
-      item.sugarFree = sugarFree;
-      item.notes = notes;
-      inventory[upc] = item;
-      setStatus(modalStatus, "Item updated.", "ok");
-    }
-    
-    // Add custom category to dropdown if it doesn't exist
-    const standardCategories = ["Syrup", "Milk", "Topping", "Cup", "Other"];
-    if (category && !standardCategories.includes(category)) {
-      const existingOption = Array.from(modalCategory.options).find(opt => opt.value === category);
-      if (!existingOption) {
-        const newOption = document.createElement("option");
-        newOption.value = category;
-        newOption.textContent = category;
-        // Insert before "Other"
-        const otherOption = Array.from(modalCategory.options).find(opt => opt.value === "Other");
-        if (otherOption) {
-          modalCategory.insertBefore(newOption, otherOption);
-        } else {
-          modalCategory.appendChild(newOption);
-        }
+      const item = inventory[upc];
+      if (!item) return closeItemModal();
+      Object.assign(item, fields);
+      if (type === "case") {
+        LOCATIONS.forEach(l => { if (qtyAt(item, l)) setStock(upc, l, 0, "converted to case"); });
+      } else {
+        el.editStockGrid.querySelectorAll(".edit-stock").forEach(inp => {
+          setStock(upc, inp.getAttribute("data-loc"), inp.value, "manual count");
+        });
       }
+      markDirty(upc);
     }
 
-    saveInventoryToStorage();
+    refreshCategoryOptions();
     renderReceiveList();
-    renderInventoryTable();
-    updateSummaryLine();
-    setTimeout(closeItemModal, 200);
+    commit();
+    closeItemModal();
   });
 
-  modalDeleteBtn.addEventListener("click", () => {
-    if (!modalUpcCurrent) return;
-    if (!confirm("Remove this item from inventory? This only affects this device.")) return;
-    delete inventory[modalUpcCurrent];
-    saveInventoryToStorage();
-    renderInventoryTable();
-    updateSummaryLine();
+  el.modalDeleteBtn.addEventListener("click", () => {
+    const upc = modalUpcCurrent;
+    if (!upc || !inventory[upc]) return;
+    const usedBy = inventoryArray().filter(i => i.type === "case" && i.unitUpc === upc);
+    const extra = usedBy.length ? `\n\n${usedBy.length} case UPC(s) point at this item and will stop working.` : "";
+    const scope = syncEnabled() ? "This deletes it on every synced device." : "This only affects this device.";
+    if (!confirm(`Delete "${inventory[upc].name}"? ${scope}${extra}`)) return;
+    delete inventory[upc];
+    Object.keys(receiveScans).forEach(k => { if (receiveScans[k].upc === upc) delete receiveScans[k]; });
+    markDeleted(upc);
+    renderReceiveList();
+    commit();
     closeItemModal();
   });
 
   /***************
-   * EXPORT / PRINT (PDF)
+   * EXPORT / PRINT
    ***************/
-  btnExport.addEventListener("click", () => {
-    const rows = inventoryArray().sort((a, b) => {
-      const ca = (a.category || "Other").localeCompare(b.category || "Other");
-      if (ca !== 0) return ca;
-      return (a.name || "").localeCompare(b.name || "");
+  function sortedForExport() {
+    return inventoryArray().sort((a, b) =>
+      (a.category || "Other").localeCompare(b.category || "Other") || (a.name || "").localeCompare(b.name || ""));
+  }
+
+  const EXPORT_STYLE = `
+    body { font-family: system-ui, -apple-system, "Segoe UI", sans-serif; margin: 20px; color: #111827; }
+    h1 { margin: 0 0 4px; } .muted { color: #6b7280; font-size: 13px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 12px; }
+    th, td { border: 1px solid #d1d5db; padding: 5px 4px; text-align: left; }
+    th { background: #f3f4f6; font-size: 11px; } tr:nth-child(even) td { background: #f9fafb; }
+    .low td { background: #fef3c7 !important; } .zero td { background: #fee2e2 !important; }`;
+
+  function exportTableHtml(rows) {
+    const head = ["Category", "Item", "Type", "Unit UPC", "Units/Case", "Brand", "UPC", "Size", "Unit"]
+      .concat(LOCATIONS, ["Total", "Par", "Reorder", "Cost", "Supplier", "Serving", "Sugar Free", "Notes"]);
+    let html = "<table><thead><tr>" + head.map(h => `<th>${esc(h)}</th>`).join("") + "</tr></thead><tbody>";
+    if (!rows.length) html += `<tr><td colspan="${head.length}">No items in inventory.</td></tr>`;
+    rows.forEach(i => {
+      const isCase = i.type === "case";
+      const lvl = isCase ? "" : stockLevel(i);
+      const cells = [i.category, i.name, i.type, i.unitUpc, i.unitsPerCase, i.brand, i.upc, i.size, i.unit]
+        .concat(LOCATIONS.map(l => isCase ? "" : qtyAt(i, l)),
+          [isCase ? "" : totalQty(i), i.par, i.reorder, i.cost ? "$" + Number(i.cost).toFixed(2) : "", i.supplier, i.serving, i.sugarFree ? "Yes" : "", i.notes]);
+      html += `<tr class="${lvl === "zero" ? "zero" : lvl === "low" ? "low" : ""}">` + cells.map(c => `<td>${esc(c)}</td>`).join("") + "</tr>";
     });
+    return html + "</tbody></table>";
+  }
 
-    const now = new Date();
-    const dateStr = now.toLocaleString();
-
+  el.btnExport.addEventListener("click", () => {
     const win = window.open("", "_blank");
-    if (!win) {
-      alert("Popup blocked. Allow popups for this site to export/print.");
-      return;
-    }
-
-    win.document.write("<!DOCTYPE html><html><head><meta charset='UTF-8'><title>Brewtopia Inventory Export</title>");
-    win.document.write("<style>");
-    win.document.write(`
-      body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 20px; color: #111827; }
-      h1 { margin: 0 0 4px; }
-      .muted { color: #6b7280; font-size: 13px; }
-      table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 13px; }
-      th, td { border: 1px solid #d1d5db; padding: 6px 4px; text-align: left; }
-      th { background: #f3f4f6; font-size: 12px; }
-      tr:nth-child(even) td { background: #f9fafb; }
-    `);
-    win.document.write("</style></head><body>");
-    win.document.write("<h1>Brewtopia Inventory</h1>");
-    win.document.write(`<div class="muted">Exported ${dateStr}</div>`);
-    win.document.write("<table><thead><tr>");
-    win.document.write("<th>Category</th><th>Item</th><th>Type</th><th>Unit UPC</th><th>Units/Case</th><th>Brand</th><th>Location</th><th>UPC</th><th>Size</th><th>Unit</th><th>Qty</th><th>Par</th><th>Reorder</th><th>Cost</th><th>Supplier</th><th>Serving</th><th>Notes</th>");
-    win.document.write("</tr></thead><tbody>");
-
-    if (!rows.length) {
-      win.document.write("<tr><td colspan='17'>No items in inventory.</td></tr>");
-    } else {
-      rows.forEach(item => {
-        win.document.write("<tr>");
-        win.document.write(`<td>${item.category || ""}</td>`);
-        win.document.write(`<td>${item.name || ""}</td>`);
-        win.document.write(`<td>${item.type || "unit"}</td>`);
-        win.document.write(`<td>${item.unitUpc || ""}</td>`);
-        win.document.write(`<td>${item.unitsPerCase || ""}</td>`);
-        win.document.write(`<td>${item.brand || ""}</td>`);
-        win.document.write(`<td>${item.location || "Office Stock"}</td>`);
-        win.document.write(`<td>${item.upc || ""}</td>`);
-        win.document.write(`<td>${item.size || ""}</td>`);
-        win.document.write(`<td>${item.unit || ""}</td>`);
-        win.document.write(`<td>${item.qty != null ? item.qty : ""}</td>`);
-        win.document.write(`<td>${item.par != null ? item.par : ""}</td>`);
-        win.document.write(`<td>${item.reorder != null ? item.reorder : ""}</td>`);
-        win.document.write(`<td>${item.cost != null ? "$" + Number(item.cost).toFixed(2) : ""}</td>`);
-        win.document.write(`<td>${item.supplier || ""}</td>`);
-        win.document.write(`<td>${item.serving || ""}</td>`);
-        win.document.write(`<td>${item.notes || ""}</td>`);
-        win.document.write("</tr>");
-      });
-    }
-
-    win.document.write("</tbody></table>");
-    win.document.write("</body></html>");
+    if (!win) return alert("Popup blocked. Allow popups for this site to export/print.");
+    win.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Brewtopia Inventory Export</title><style>${EXPORT_STYLE}</style></head><body>
+      <h1>Brewtopia Inventory</h1><div class="muted">Exported ${esc(new Date().toLocaleString())}</div>${exportTableHtml(sortedForExport())}</body></html>`);
     win.document.close();
-
     win.focus();
-    win.print();
+    setTimeout(() => win.print(), 250);
   });
 
   /***************
-   * EXPORT HTML (for Import)
+   * BACKUP (download / restore)
    ***************/
-  btnExportHtml.addEventListener("click", () => {
-    const rows = inventoryArray().sort((a, b) => {
-      const ca = (a.category || "Other").localeCompare(b.category || "Other");
-      if (ca !== 0) return ca;
-      return (a.name || "").localeCompare(b.name || "");
-    });
-
+  el.btnExportHtml.addEventListener("click", () => {
     const now = new Date();
-    const dateStr = now.toLocaleString();
-    const fileDate = now.toISOString().slice(0,10);
-
-    let html = `<!DOCTYPE html>
-<html><head><meta charset="UTF-8">
-<title>Brewtopia Inventory Export</title>
-<style>
-  body { font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; margin: 20px; color: #111827; }
-  h1 { margin: 0 0 4px; }
-  .muted { color: #6b7280; font-size: 13px; }
-  table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 13px; }
-  th, td { border: 1px solid #d1d5db; padding: 6px 4px; text-align: left; }
-  th { background: #f3f4f6; font-size: 12px; }
-  tr:nth-child(even) td { background: #f9fafb; }
-</style>
-</head><body>
-<h1>Brewtopia Inventory</h1>
-<div class="muted">Exported ${dateStr}</div>
-<table>
-<thead>
-<tr>
-  <th>Category</th>
-  <th>Item</th>
-  <th>Type</th>
-  <th>Unit UPC</th>
-  <th>Units/Case</th>
-  <th>Brand</th>
-  <th>Location</th>
-  <th>UPC</th>
-  <th>Size</th>
-  <th>Unit</th>
-  <th>Qty</th>
-  <th>Par</th>
-  <th>Reorder</th>
-  <th>Cost</th>
-  <th>Supplier</th>
-  <th>Serving</th>
-  <th>Notes</th>
-</tr>
-</thead>
-<tbody>
-`;
-
-    if (!rows.length) {
-      html += `<tr><td colspan="17">No items in inventory.</td></tr>`;
-    } else {
-      rows.forEach(item => {
-        html += `<tr>
-  <td>${item.category || ""}</td>
-  <td>${item.name || ""}</td>
-  <td>${item.type || "unit"}</td>
-  <td>${item.unitUpc || ""}</td>
-  <td>${item.unitsPerCase || ""}</td>
-  <td>${item.brand || ""}</td>
-  <td>${item.location || "Office Stock"}</td>
-  <td>${item.upc || ""}</td>
-  <td>${item.size || ""}</td>
-  <td>${item.unit || ""}</td>
-  <td>${item.qty != null ? item.qty : ""}</td>
-  <td>${item.par != null ? item.par : ""}</td>
-  <td>${item.reorder != null ? item.reorder : ""}</td>
-  <td>${item.cost != null ? "$" + Number(item.cost).toFixed(2) : ""}</td>
-  <td>${item.supplier || ""}</td>
-  <td>${item.serving || ""}</td>
-  <td>${item.notes || ""}</td>
-</tr>
-`;
-      });
-    }
-
-    html += `
-</tbody>
-</table>
+    const data = JSON.stringify({ app: "brewtopia-inventory", version: 2, exported: now.toISOString(), items: inventory })
+      .replace(/</g, "\\u003c");
+    const html = `<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Brewtopia Inventory Backup</title><style>${EXPORT_STYLE}</style></head><body>
+<h1>Brewtopia Inventory</h1><div class="muted">Backup from ${esc(now.toLocaleString())} — restore with “Restore Backup” in the app.</div>
+${exportTableHtml(sortedForExport())}
+<script type="application/json" id="brewtopia-data">${data}<\/script>
 </body></html>`;
-
     const blob = new Blob([html], { type: "text/html" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `brewtopia-inventory-${fileDate}.html`;
+    a.download = `brewtopia-inventory-${now.toISOString().slice(0, 10)}.html`;
     document.body.appendChild(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1500);
   });
 
-  /***************
-   * IMPORT HTML
-   ***************/
-  btnImport.addEventListener("click", () => {
-    importFileInput.value = "";
-    importFileInput.click();
+  el.btnImport.addEventListener("click", () => {
+    el.importFileInput.value = "";
+    el.importFileInput.click();
   });
 
-  importFileInput.addEventListener("change", () => {
-    const file = importFileInput.files && importFileInput.files[0];
+  el.importFileInput.addEventListener("change", () => {
+    const file = el.importFileInput.files && el.importFileInput.files[0];
     if (!file) return;
-
     const reader = new FileReader();
     reader.onload = e => {
       try {
-        const html = e.target.result;
-        processImport(html);
-        setStatus(globalStatus, "Import successful. Inventory replaced from file.", "ok");
-        renderInventoryTable();
-        updateSummaryLine();
+        const imported = parseImport(String(e.target.result || ""));
+        const count = Object.keys(imported).length;
+        const scope = syncEnabled() ? " This will also overwrite the shared Google Sheet for every device." : "";
+        if (!confirm(`Replace all ${inventoryArray().length} items on this device with ${count} items from "${file.name}"?${scope}`)) {
+          setStatus(el.globalStatus, "Restore cancelled.", null);
+          return;
+        }
+        if (syncEnabled()) {
+          Object.keys(inventory).forEach(u => { if (!imported[u]) markDeleted(u); });
+        }
+        inventory = imported;
+        if (syncEnabled()) {
+          Object.values(inventory).forEach(item => {
+            markDirty(item.upc);
+            if (item.type !== "case") LOCATIONS.forEach(l => recordOp("set", item.upc, l, qtyAt(item, l), "restore backup"));
+          });
+        }
+        receiveScans = {};
+        renderReceiveList();
+        refreshCategoryOptions();
+        commit();
+        setStatus(el.globalStatus, `✅ Restored ${count} items from backup.`, "ok");
       } catch (err) {
         console.error("Import error:", err);
-        setStatus(globalStatus, "Import failed: " + (err.message || err), "error");
+        setStatus(el.globalStatus, "Restore failed: " + (err.message || err), "error");
       }
     };
     reader.readAsText(file);
   });
 
-  function processImport(html) {
-    const parser = new DOMParser();
-    const doc = parser.parseFromString(html, "text/html");
+  function parseImport(html) {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const out = {};
+
+    // Current format: lossless JSON payload.
+    const dataNode = doc.getElementById("brewtopia-data");
+    if (dataNode) {
+      const parsed = JSON.parse(dataNode.textContent);
+      Object.keys(parsed.items || {}).forEach(k => {
+        const n = normalizeItem(parsed.items[k], k);
+        if (n.upc) out[n.upc] = n;
+      });
+      if (!Object.keys(out).length) throw new Error("Backup file contains no items.");
+      return out;
+    }
+
+    // Older exports: read the table.
     const table = doc.querySelector("table");
-    if (!table) {
-      throw new Error("No table found in import file.");
-    }
-
-    const rows = table.querySelectorAll("tbody tr");
-    if (!rows.length) {
-      throw new Error("No data rows found in import file.");
-    }
-
-    const newInv = {};
-    let importedCount = 0;
-
-    rows.forEach(tr => {
-      const tds = tr.querySelectorAll("td");
-      if (tds.length < 8) return;
-
-      const cat  = tds[0].textContent.trim();
-      const name = tds[1].textContent.trim();
-      
-      // Check for new format with type, unitUpc, unitsPerCase (17 columns)
-      let type = "unit", unitUpc = "", unitsPerCase = 0;
-      let brand = "", location = "Office Stock", upc = "", size = "", unit = "";
-      let qty = 0, par = 0, reorder = 0, cost = 0, supplier = "", serving = "", notes = "";
-      
-      if (tds.length >= 17) {
-        // New format with case UPC support
-        type = tds[2].textContent.trim() || "unit";
-        unitUpc = tds[3].textContent.trim();
-        unitsPerCase = parseInt(tds[4].textContent.trim() || "0", 10);
-        brand = tds[5].textContent.trim();
-        location = tds[6].textContent.trim() || "Office Stock";
-        upc = tds[7].textContent.trim();
-        size = tds[8].textContent.trim();
-        unit = tds[9].textContent.trim();
-        qty = parseInt((tds[10].textContent || "").trim() || "0", 10);
-        par = parseInt((tds[11].textContent || "").trim() || "0", 10);
-        reorder = parseInt((tds[12].textContent || "").trim() || "0", 10);
-        const costText = (tds[13].textContent || "").trim().replace("$", "");
-        cost = parseFloat(costText) || 0;
-        supplier = tds[14].textContent.trim();
-        serving = tds[15].textContent.trim();
-        notes = tds[16].textContent.trim();
-      } else if (tds.length >= 14) {
-        // Old format with location and all fields but no case support
-        brand = tds[2].textContent.trim();
-        location = tds[3].textContent.trim() || "Office Stock";
-        upc = tds[4].textContent.trim();
-        size = tds[5].textContent.trim();
-        unit = tds[6].textContent.trim();
-        qty = parseInt((tds[7].textContent || "").trim() || "0", 10);
-        par = parseInt((tds[8].textContent || "").trim() || "0", 10);
-        reorder = parseInt((tds[9].textContent || "").trim() || "0", 10);
-        const costText = (tds[10].textContent || "").trim().replace("$", "");
-        cost = parseFloat(costText) || 0;
-        supplier = tds[11].textContent.trim();
-        serving = tds[12].textContent.trim();
-        notes = tds[13].textContent.trim();
-      } else if (tds.length >= 13) {
-        // Old format with all fields but no location
-        brand = tds[2].textContent.trim();
-        upc = tds[3].textContent.trim();
-        size = tds[4].textContent.trim();
-        unit = tds[5].textContent.trim();
-        qty = parseInt((tds[6].textContent || "").trim() || "0", 10);
-        par = parseInt((tds[7].textContent || "").trim() || "0", 10);
-        reorder = parseInt((tds[8].textContent || "").trim() || "0", 10);
-        const costText = (tds[9].textContent || "").trim().replace("$", "");
-        cost = parseFloat(costText) || 0;
-        supplier = tds[10].textContent.trim();
-        serving = tds[11].textContent.trim();
-        notes = tds[12].textContent.trim();
-      } else {
-        // Oldest format with just basic fields
-        brand = tds.length > 12 ? tds[2].textContent.trim() : "";
-        location = tds.length >= 14 ? tds[3].textContent.trim() : "Office Stock";
-        const upcIdx = tds.length >= 14 ? 4 : (tds.length > 12 ? 3 : 2);
-        upc = tds[upcIdx].textContent.trim();
-        size = tds[upcIdx + 1].textContent.trim();
-        unit = tds[upcIdx + 2].textContent.trim();
-        qty = parseInt((tds[upcIdx + 3].textContent || "").trim() || "0", 10);
-        par = parseInt((tds[upcIdx + 4].textContent || "").trim() || "0", 10);
-        notes = tds[7].textContent.trim();
+    if (!table) throw new Error("No inventory table found in that file.");
+    table.querySelectorAll("tbody tr").forEach(tr => {
+      const t = [...tr.querySelectorAll("td")].map(td => td.textContent.trim());
+      if (t.length < 8) return;
+      let raw;
+      if (t.length >= 17) {        // Dec 2025 format (with case support)
+        raw = { category: t[0], name: t[1], type: t[2], unitUpc: t[3], unitsPerCase: t[4], brand: t[5], location: t[6], upc: t[7],
+                size: t[8], unit: t[9], qty: t[10], par: t[11], reorder: t[12], cost: t[13], supplier: t[14], serving: t[15], notes: t[16] };
+      } else if (t.length >= 14) { // with location, no cases
+        raw = { category: t[0], name: t[1], brand: t[2], location: t[3], upc: t[4], size: t[5], unit: t[6], qty: t[7], par: t[8],
+                reorder: t[9], cost: t[10], supplier: t[11], serving: t[12], notes: t[13] };
+      } else if (t.length >= 13) { // no location
+        raw = { category: t[0], name: t[1], brand: t[2], upc: t[3], size: t[4], unit: t[5], qty: t[6], par: t[7],
+                reorder: t[8], cost: t[9], supplier: t[10], serving: t[11], notes: t[12] };
+      } else {                     // oldest: category, name, upc, size, unit, qty, par, notes
+        raw = { category: t[0], name: t[1], upc: t[2], size: t[3], unit: t[4], qty: t[5], par: t[6], notes: t[7] };
       }
-
-      if (!upc) return;
-      newInv[upc] = {
-        upc,
-        name,
-        type,
-        unitUpc: type === "case" ? unitUpc : undefined,
-        unitsPerCase: type === "case" ? unitsPerCase : undefined,
-        brand,
-        location,
-        category: cat || "Other",
-        size,
-        unit,
-        qty: isNaN(qty) ? 0 : qty,
-        par: isNaN(par) ? 0 : par,
-        reorder: isNaN(reorder) ? 0 : reorder,
-        cost: isNaN(cost) ? 0 : cost,
-        supplier,
-        serving,
-        notes
-      };
-      importedCount++;
+      const n = normalizeItem(raw);
+      if (n.upc) out[n.upc] = n;
     });
-
-    if (!importedCount) {
-      throw new Error("No valid rows found in import file.");
-    }
-
-    inventory = newInv;
-    saveInventoryToStorage();
+    if (!Object.keys(out).length) throw new Error("No valid rows found in that file.");
+    return out;
   }
 
   /***************
-   * GOOGLE SHEETS MODAL & BUTTONS
+   * GOOGLE SHEETS SYNC
+   * Each change is sent as an operation ("add 3 at Coffee Shop", "set Office Stock to 5").
+   * The Apps Script keeps a ledger of every operation and returns the combined counts,
+   * so two devices changing stock at the same time don't overwrite each other.
    ***************/
-  btnSheetsConfig.addEventListener("click", () => {
-    sheetsScriptUrl.value = sheetsConfig.scriptUrl || "";
-    setStatus(sheetsConfigStatus, "", null);
-    sheetsModalBackdrop.classList.remove("hidden");
-  });
+  function loadSheetsConfig() {
+    try {
+      sheetsConfig = Object.assign({ scriptUrl: "", syncKey: "" }, JSON.parse(localStorage.getItem(SHEETS_CONFIG_KEY) || "{}"));
+    } catch (e) { sheetsConfig = { scriptUrl: "", syncKey: "" }; }
+    try {
+      syncState = Object.assign({ lastSync: null, pendingOps: [], dirty: [], deletes: [] }, JSON.parse(localStorage.getItem(SYNC_STATE_KEY) || "{}"));
+    } catch (e) { syncState = { lastSync: null, pendingOps: [], dirty: [], deletes: [] }; }
+  }
 
-  sheetsModalCloseBtn.addEventListener("click", () => {
-    sheetsModalBackdrop.classList.add("hidden");
-  });
+  function saveSheetsConfig() { localStorage.setItem(SHEETS_CONFIG_KEY, JSON.stringify(sheetsConfig)); }
+  function saveSyncState() { try { localStorage.setItem(SYNC_STATE_KEY, JSON.stringify(syncState)); } catch (e) { /* ignore */ } }
 
-  sheetsConfigCancelBtn.addEventListener("click", () => {
-    sheetsModalBackdrop.classList.add("hidden");
-  });
+  function isSheetsConfigured() { return !!(sheetsConfig.scriptUrl && sheetsConfig.syncKey); }
+  function syncEnabled() { return isSheetsConfigured() && !!syncState.lastSync; }
+  function pendingCount() { return syncState.pendingOps.length + syncState.dirty.length + syncState.deletes.length; }
 
-  sheetsConfigSaveBtn.addEventListener("click", () => {
-    const scriptUrl = sheetsScriptUrl.value.trim();
+  function updateSyncBadge() {
+    const b = el.sessionInfo;
+    b.classList.remove("ok", "warn", "error");
+    if (!isSheetsConfigured()) { b.textContent = "Local only"; return; }
+    if (syncInFlight) { b.textContent = "Syncing…"; return; }
+    if (lastSyncError) { b.textContent = `Sync failed • ${pendingCount()} waiting`; b.classList.add("error"); return; }
+    if (pendingCount()) { b.textContent = `${pendingCount()} change(s) not synced`; b.classList.add("warn"); return; }
+    if (syncState.lastSync) {
+      b.textContent = "Synced " + new Date(syncState.lastSync).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+      b.classList.add("ok");
+    }
+  }
 
-    if (!scriptUrl) {
-      setStatus(sheetsConfigStatus, "Please enter the Apps Script Web App URL", "error");
-      return;
+  function scheduleSync() {
+    if (!syncEnabled()) return;
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(() => syncNow({ quiet: true }), AUTO_SYNC_DELAY_MS);
+  }
+
+  function applyOpLocally(op) {
+    const item = inventory[op.upc];
+    if (!item) return;
+    const cur = qtyAt(item, op.location);
+    item.stock[op.location] = op.kind === "set" ? Math.max(0, toInt(op.value)) : Math.max(0, cur + toInt(op.value));
+  }
+
+  async function syncNow(opts) {
+    opts = opts || {};
+    if (!isSheetsConfigured()) {
+      if (!opts.quiet) alert("Set up Google Sheets first (⚙️ Google Sheets).");
+      return false;
+    }
+    if (syncInFlight) { syncQueued = true; return false; }
+
+    // First sync on this device: decide whether this device's data or the Sheet's data wins.
+    if (!syncState.lastSync) {
+      const localCount = inventoryArray().length;
+      let upload = false;
+      if (localCount) {
+        upload = confirm(
+          `First sync on this device.\n\nOK = upload this device's ${localCount} items and counts to the Sheet ` +
+          `(their counts on the Sheet are set to match this device).\n\nCancel = download the Sheet and replace this device's data.`);
+      }
+      syncState.pendingOps = [];
+      syncState.dirty = [];
+      syncState.deletes = [];
+      if (upload) {
+        syncState.lastSync = "pending-first";   // lets recordOp/markDirty queue
+        inventoryArray().forEach(item => {
+          syncState.dirty.push(item.upc);
+          if (item.type !== "case") LOCATIONS.forEach(l => recordOp("set", item.upc, l, qtyAt(item, l), "initial upload"));
+        });
+      }
     }
 
-    if (!scriptUrl.includes("script.google.com")) {
-      setStatus(sheetsConfigStatus, "URL should be from script.google.com", "error");
-      return;
-    }
+    const sentAt = new Date().toISOString();
+    const sentOps = syncState.pendingOps.slice();
+    const sentDirty = syncState.dirty.slice();
+    const sentDeletes = syncState.deletes.slice();
+    const body = {
+      action: "sync",
+      key: sheetsConfig.syncKey,
+      device: deviceId,
+      items: sentDirty.filter(u => inventory[u]).map(u => itemDef(inventory[u])),
+      deletes: sentDeletes,
+      ops: sentOps
+    };
 
-    sheetsConfig.scriptUrl = scriptUrl;
+    syncInFlight = true;
+    lastSyncError = "";
+    updateSyncBadge();
+    if (!opts.quiet) setStatus(el.globalStatus, "Syncing with Google Sheets…", null);
+    try {
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 30000);
+      const res = await fetch(sheetsConfig.scriptUrl, {
+        method: "POST",
+        headers: { "Content-Type": "text/plain;charset=utf-8" },   // "simple" request: no CORS preflight
+        body: JSON.stringify(body),
+        signal: ctrl.signal
+      });
+      clearTimeout(timer);
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const result = await res.json().catch(() => { throw new Error("The web app didn't return JSON. Check the deployment access is 'Anyone'."); });
+      if (!result.ok) throw new Error(result.error || "Sync rejected");
+
+      // Keep anything changed while the request was in flight.
+      const sentIds = new Set(sentOps.map(o => o.id));
+      const remainingOps = syncState.pendingOps.filter(o => !sentIds.has(o.id));
+      const remainingDirty = syncState.dirty.filter(u => !sentDirty.includes(u) || (inventory[u] && inventory[u].updated_at > sentAt));
+      const remainingDeletes = syncState.deletes.filter(u => !sentDeletes.includes(u));
+      const localDefs = {};
+      remainingDirty.forEach(u => { if (inventory[u]) localDefs[u] = itemDef(inventory[u]); });
+
+      const fresh = {};
+      (result.items || []).forEach(raw => {
+        const n = normalizeItem(raw, raw.upc);
+        if (n.upc) fresh[n.upc] = n;
+      });
+      Object.keys(localDefs).forEach(u => { fresh[u] = normalizeItem(Object.assign({}, localDefs[u], { stock: fresh[u] ? fresh[u].stock : emptyStock() })); });
+      remainingDeletes.forEach(u => delete fresh[u]);
+      inventory = fresh;
+      remainingOps.forEach(applyOpLocally);
+
+      syncState.pendingOps = remainingOps;
+      syncState.dirty = remainingDirty;
+      syncState.deletes = remainingDeletes;
+      syncState.lastSync = result.serverTime || new Date().toISOString();
+      saveInventoryToStorage();
+      saveSyncState();
+      refreshCategoryOptions();
+      renderInventoryTable();
+      renderReceiveList();
+      updateSummaryLine();
+      if (!opts.quiet) flashStatus(el.globalStatus, `✅ Synced — ${inventoryArray().length} items.`, "ok", 4000);
+      return true;
+    } catch (err) {
+      console.error("Sync error:", err);
+      if (syncState.lastSync === "pending-first") syncState.lastSync = null;
+      lastSyncError = err.name === "AbortError" ? "Timed out" : (err.message || String(err));
+      saveSyncState();
+      setStatus(el.globalStatus, `⚠️ Sync failed: ${lastSyncError}. Changes are saved on this device and will retry.`, "error");
+      return false;
+    } finally {
+      syncInFlight = false;
+      updateSyncBadge();
+      if (syncQueued) { syncQueued = false; scheduleSync(); }
+    }
+  }
+
+  el.btnSyncNow.addEventListener("click", () => syncNow({ quiet: false }));
+
+  el.btnSheetsConfig.addEventListener("click", () => {
+    el.sheetsScriptUrl.value = sheetsConfig.scriptUrl || "";
+    el.sheetsSyncKey.value = sheetsConfig.syncKey || "";
+    setStatus(el.sheetsConfigStatus, "", null);
+    el.sheetsModalBackdrop.classList.remove("hidden");
+  });
+  const closeSheetsModal = () => el.sheetsModalBackdrop.classList.add("hidden");
+  el.sheetsModalCloseBtn.addEventListener("click", closeSheetsModal);
+  el.sheetsConfigCancelBtn.addEventListener("click", closeSheetsModal);
+
+  el.sheetsConfigSaveBtn.addEventListener("click", async () => {
+    const url = el.sheetsScriptUrl.value.trim();
+    const key = el.sheetsSyncKey.value.trim();
+    if (!/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec\/?$/.test(url)) {
+      return setStatus(el.sheetsConfigStatus, "Paste the web app URL ending in /exec (from Deploy → Manage deployments).", "error");
+    }
+    if (!key) return setStatus(el.sheetsConfigStatus, "Enter the sync key.", "error");
+    const changedTarget = url !== sheetsConfig.scriptUrl;
+    sheetsConfig = { scriptUrl: url, syncKey: key };
+    if (changedTarget) syncState = { lastSync: null, pendingOps: [], dirty: [], deletes: [] };
     saveSheetsConfig();
-    
-    setStatus(sheetsConfigStatus, "✅ Configuration saved", "ok");
-    setTimeout(() => {
-      sheetsModalBackdrop.classList.add("hidden");
-    }, 1000);
+    saveSyncState();
+    setStatus(el.sheetsConfigStatus, "Saved. Syncing…", null);
+    closeSheetsModal();
+    await syncNow({ quiet: false });
   });
 
-  sheetsClearBtn.addEventListener("click", () => {
-    const confirmed = confirm("Clear Google Sheets configuration?");
-    if (confirmed) {
-      sheetsConfig = { scriptUrl: "" };
-      localStorage.removeItem(SHEETS_CONFIG_KEY);
-      sheetsScriptUrl.value = "";
-      setStatus(sheetsConfigStatus, "Configuration cleared", "ok");
-    }
-  });
-
-  btnPushToSheets.addEventListener("click", pushToGoogleSheets);
-  btnPullFromSheets.addEventListener("click", pullFromGoogleSheets);
-
-  /***************
-   * MOVE ITEM
-   ***************/
-  function lookupItemForMove(upc) {
-    if (!upc) return;
-    upc = upc.trim();
-    const item = inventory[upc];
-    if (!item) {
-      setStatus(moveStatus, "UPC not found. Scan it in Receive Stock first.", "error");
-      moveItemInfo.classList.add("hidden");
-      return;
-    }
-
-    // Check if this is a case UPC
-    if (item.type === "case") {
-      const unitUpc = item.unitUpc;
-      const unitsPerCase = item.unitsPerCase || 1;
-      
-      const unitItem = inventory[unitUpc];
-      if (!unitItem) {
-        setStatus(moveStatus, `⚠️ Unit UPC ${unitUpc} not found.`, "error");
-        moveItemInfo.classList.add("hidden");
-        return;
-      }
-
-      if (unitItem.qty < unitsPerCase) {
-        setStatus(moveStatus, `⚠️ Insufficient stock. Need ${unitsPerCase} units but only ${unitItem.qty} available.`, "error");
-        moveItemInfo.classList.add("hidden");
-        return;
-      }
-
-      // Use unit UPC for the actual move
-      currentMoveUpc = unitUpc;
-      moveItemName.textContent = `${item.name} [Case = ${unitsPerCase} units of ${unitItem.name}]`;
-      moveItemLocation.innerHTML = `<strong>Current Location:</strong> ${unitItem.location || "Office Stock"} • <strong>Qty:</strong> ${unitItem.qty} units`;
-      moveToLocation.value = "";
-      moveQuantity.value = String(unitsPerCase); // Default to moving a full case
-      moveQuantity.max = unitItem.qty;
-      moveQuantity.step = unitsPerCase; // Suggest increments of case size
-      moveItemInfo.classList.remove("hidden");
-      setStatus(moveStatus, `✅ Case UPC found. Moving ${unitsPerCase} units per case.`, "ok");
-      return;
-    }
-
-    // Regular unit item
-    if (item.qty <= 0) {
-      setStatus(moveStatus, "This item has no stock to move.", "error");
-      moveItemInfo.classList.add("hidden");
-      return;
-    }
-
-    currentMoveUpc = upc;
-    moveItemName.textContent = `${item.name || "(unnamed item)"} (${item.size || ""} ${item.unit || ""})`;
-    moveItemLocation.innerHTML = `<strong>Current Location:</strong> ${item.location || "Office Stock"} • <strong>Qty:</strong> ${item.qty}`;
-    moveToLocation.value = "";
-    moveQuantity.value = "1";
-    moveQuantity.max = item.qty;
-    moveQuantity.step = "1";
-    moveItemInfo.classList.remove("hidden");
-    setStatus(moveStatus, "✅ Item found. Select destination and quantity.", "ok");
-  }
-
-  moveLookupBtn.addEventListener("click", () => {
-    const upc = moveManualUpc.value;
-    lookupItemForMove(upc);
-    moveManualUpc.value = "";
-    moveManualUpc.focus();
-  });
-
-  const moveClearBtn = $("moveClearBtn");
-  moveClearBtn.addEventListener("click", () => {
-    moveManualUpc.value = "";
-    moveManualUpc.focus();
-  });
-
-  moveExecuteBtn.addEventListener("click", () => {
-    if (!currentMoveUpc) {
-      setStatus(moveStatus, "No item selected.", "error");
-      return;
-    }
-
-    const item = inventory[currentMoveUpc];
-    if (!item) {
-      setStatus(moveStatus, "Item not found.", "error");
-      return;
-    }
-
-    const toLocation = moveToLocation.value;
-    if (!toLocation) {
-      setStatus(moveStatus, "Please select a destination location.", "error");
-      return;
-    }
-
-    const currentLocation = item.location || "Office Stock";
-    if (toLocation === currentLocation) {
-      setStatus(moveStatus, "Destination is the same as current location.", "error");
-      return;
-    }
-
-    const qty = parseInt(moveQuantity.value);
-    if (!qty || qty < 1) {
-      setStatus(moveStatus, "Please enter a valid quantity.", "error");
-      return;
-    }
-
-    if (qty > item.qty) {
-      setStatus(moveStatus, `Cannot move ${qty} items. Only ${item.qty} available.`, "error");
-      return;
-    }
-
-    // Simply update the location and track the move
-    const oldLocation = item.location || "Office Stock";
-    item.location = toLocation;
-    item.last_moved = new Date().toISOString();
-    
-    if (!item.move_history) item.move_history = [];
-    item.move_history.push({
-      from: oldLocation,
-      to: toLocation,
-      qty: qty,
-      timestamp: new Date().toISOString()
-    });
-    
-    saveInventoryToStorage();
-    renderInventoryTable();
-    updateSummaryLine();
-    
-    setStatus(moveStatus, `✅ Moved ${qty} unit(s) of ${item.name} from ${oldLocation} to ${toLocation}.`, "ok");
-    moveItemInfo.classList.add("hidden");
-    currentMoveUpc = null;
+  el.sheetsClearBtn.addEventListener("click", () => {
+    const warn = pendingCount() ? `\n\n${pendingCount()} change(s) haven't synced yet and will stay on this device only.` : "";
+    if (!confirm("Disconnect this device from Google Sheets? Inventory stays on this device." + warn)) return;
+    sheetsConfig = { scriptUrl: "", syncKey: "" };
+    syncState = { lastSync: null, pendingOps: [], dirty: [], deletes: [] };
+    localStorage.removeItem(SHEETS_CONFIG_KEY);
+    saveSyncState();
+    lastSyncError = "";
+    el.sheetsScriptUrl.value = "";
+    el.sheetsSyncKey.value = "";
+    updateSyncBadge();
+    closeSheetsModal();
+    setStatus(el.globalStatus, "Disconnected from Google Sheets.", null);
   });
 
   /***************
-   * USB BARCODE SCANNERS (Keyboard Wedge)
+   * USB BARCODE SCANNERS (keyboard wedge) when no text box has focus
    ***************/
   let usbBuffer = "";
   let usbTimer = null;
 
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      const code = usbBuffer.trim();
-      usbBuffer = "";
-
-      if (code.length >= 6) {
-        playBeep();
-        if (navigator.vibrate) navigator.vibrate(50);
-
-        let normalized = code;
-        if (normalized.length === 13 && normalized.startsWith("0")) {
-          normalized = normalized.substring(1);
-        }
-
-        if (!receiveCard.classList.contains("hidden")) {
-          addReceiveScan(normalized);
-        } else if (!useCard.classList.contains("hidden")) {
-          useOne(normalized);
-        } else if (!moveCard.classList.contains("hidden")) {
-          lookupItemForMove(normalized);
-        }
-      }
+    if (e.key === "Escape") {
+      if (!el.itemModalBackdrop.classList.contains("hidden")) closeItemModal();
+      closeSheetsModal();
       return;
     }
-
-    if (e.key.length === 1 && /\d/.test(e.key)) {
+    const t = e.target;
+    const typing = t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
+    if (typing || anyModalOpen() || el.mainArea.classList.contains("hidden")) {
+      usbBuffer = "";
+      return;   // focused fields handle their own Enter
+    }
+    if (e.key === "Enter") {
+      const code = usbBuffer;
+      usbBuffer = "";
+      if (code.length < 6) return;
+      e.preventDefault();
+      playBeep();
+      if (!el.receiveCard.classList.contains("hidden")) addReceiveScan(code);
+      else if (!el.useCard.classList.contains("hidden")) useOne(code);
+      else if (!el.moveCard.classList.contains("hidden")) lookupItemForMove(code);
+      return;
+    }
+    if (/^\d$/.test(e.key)) {
       usbBuffer += e.key;
       clearTimeout(usbTimer);
-      usbTimer = setTimeout(() => (usbBuffer = ""), 1000);
+      usbTimer = setTimeout(() => { usbBuffer = ""; }, 300);
+    } else if (e.key.length === 1) {
+      usbBuffer = "";
     }
   });
 
   /***************
-   * SAFETY / CLEANUP
+   * LIFECYCLE
    ***************/
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) {
       stopScanner();
+    } else if (!el.mainArea.classList.contains("hidden") && isSheetsConfigured() && !anyModalOpen()) {
+      syncNow({ quiet: true });
     }
   });
-
-  window.addEventListener("beforeunload", () => {
-    stopScanner();
-  });
-
-  document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") {
-      closeItemModal();
+  window.addEventListener("beforeunload", stopScanner);
+  window.addEventListener("online", () => { if (syncEnabled() && pendingCount()) syncNow({ quiet: true }); });
+  setInterval(() => {
+    if (!document.hidden && !el.mainArea.classList.contains("hidden") && syncEnabled() && !anyModalOpen() && !currentScanMode) {
+      syncNow({ quiet: true });
     }
-  });
+  }, BACKGROUND_SYNC_MS);
+
+  (function init() {
+    deviceId = localStorage.getItem(DEVICE_KEY);
+    if (!deviceId) {
+      deviceId = "d" + Math.random().toString(36).slice(2, 10);
+      localStorage.setItem(DEVICE_KEY, deviceId);
+    }
+    localStorage.removeItem("brewtopia_pin_ok");   // old auto-unlock flag
+    fillLocationSelects();
+    loadSheetsConfig();
+    setupLoginCard();
+    if (getPinRecord() && localStorage.getItem(SESSION_KEY) === "1") enterMain();
+  })();
 </script>
 </body>
 </html>
