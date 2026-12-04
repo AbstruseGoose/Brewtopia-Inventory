@@ -16,7 +16,7 @@
  * Editing the Stock tab directly has no effect; it is overwritten.
  */
 
-var LOCATIONS = ['Coffee Shop', 'Office Stock', 'Camper Caboose'];
+var LOCATIONS = ['Coffee Shop', 'Office Stock'];
 var ITEM_FIELDS = ['upc', 'name', 'type', 'unitUpc', 'unitsPerCase', 'category', 'brand', 'size', 'unit',
   'par', 'reorder', 'cost', 'supplier', 'serving', 'sugarFree', 'notes',
   'last_added', 'last_used', 'last_moved', 'updated_at'];

@@ -574,7 +574,7 @@
       <div style="margin-bottom:12px;">
         <label style="font-weight:500;margin-bottom:4px;">Using From</label>
         <select id="useLocationSelect" class="loc-select" data-all="Any location (auto)"></select>
-        <p class="small-text" style="margin-top:4px;">"Any location" takes from the first location that has it (Coffee Shop first).</p>
+        <p class="small-text" style="margin-top:4px;">"Any location" takes from Coffee Shop first, then Office Stock.</p>
       </div>
 
       <div class="flex-row">
@@ -836,7 +836,7 @@
   /***************
    * CONFIG
    ***************/
-  const LOCATIONS = ["Coffee Shop", "Office Stock", "Camper Caboose"];
+  const LOCATIONS = ["Coffee Shop", "Office Stock"];
   const STANDARD_CATEGORIES = ["Syrup", "Milk", "Topping", "Cup", "Other"];
   const STORAGE_KEY = "brewtopia_inventory_v1";      // same key as before; payload is migrated in place
   const PIN_KEY = "brewtopia_pin_hash";
@@ -844,6 +844,7 @@
   const SHEETS_CONFIG_KEY = "brewtopia_sheets_config";
   const SYNC_STATE_KEY = "brewtopia_sync_state";
   const DEVICE_KEY = "brewtopia_device_id";
+  const COUNT_RESET_KEY = "brewtopia_counts_reset_2026_12";   // one-time: zero all counts, keep the UPC library
   const CAMERA_COOLDOWN_MS = 2500;   // same barcode must leave the camera this long before it counts again
   const AUTO_SYNC_DELAY_MS = 2500;
   const BACKGROUND_SYNC_MS = 120000;
@@ -945,7 +946,7 @@
   }
 
   function shortLoc(loc) {
-    return { "Coffee Shop": "Shop", "Office Stock": "Office", "Camper Caboose": "Caboose" }[loc] || loc;
+    return { "Coffee Shop": "Shop", "Office Stock": "Office" }[loc] || loc;
   }
 
   function anyModalOpen() {
@@ -978,9 +979,13 @@
     const type = raw.type === "case" ? "case" : "unit";
     const stock = emptyStock();
     if (raw.stock && typeof raw.stock === "object") {
-      Object.keys(raw.stock).forEach(l => { stock[l] = Math.max(0, toInt(raw.stock[l])); });
+      Object.keys(raw.stock).forEach(l => {
+        const loc = LOCATIONS.includes(l) ? l : "Office Stock";   // removed locations (e.g. Camper Caboose) fold into Office
+        stock[loc] += Math.max(0, toInt(raw.stock[l]));
+      });
     } else if (type !== "case") {
-      const loc = raw.location || raw.Location || "Office Stock";
+      const given = raw.location || raw.Location || "Office Stock";
+      const loc = LOCATIONS.includes(given) ? given : "Office Stock";
       stock[loc] = Math.max(0, toInt(raw.qty != null ? raw.qty : raw.Qty));
     }
     if (type === "case") LOCATIONS.forEach(l => { stock[l] = 0; });
@@ -1270,6 +1275,12 @@
     el.loginCard.classList.add("hidden");
     el.mainArea.classList.remove("hidden");
     loadInventoryFromStorage();
+    if (!localStorage.getItem(COUNT_RESET_KEY)) {
+      // One-time fresh start for the Dec 2026 relaunch: counts go to 0, item details (UPC library) are kept.
+      // Skipped on a device already syncing, where the Sheet is the source of truth.
+      if (!syncState.lastSync) inventoryArray().forEach(item => { item.stock = emptyStock(); });
+      localStorage.setItem(COUNT_RESET_KEY, "1");
+    }
     saveInventoryToStorage();          // persists any migration from the old format
     refreshCategoryOptions();
     renderInventoryTable();

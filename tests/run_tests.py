@@ -123,24 +123,28 @@ with sync_playwright() as p:
     receive(a, V, n=3); apply(a)
     check("3 more scans = 4", stock(a, V)["Office Stock"] == 4, stock(a, V))
     receive(a, V, "Coffee Shop", 2); apply(a)
-    check("receiving into Coffee Shop keeps Office separate", stock(a, V) == {"Coffee Shop": 2, "Office Stock": 4, "Camper Caboose": 0}, stock(a, V))
+    check("receiving into Coffee Shop keeps Office separate", stock(a, V) == {"Coffee Shop": 2, "Office Stock": 4}, stock(a, V))
+    check("Camper Caboose location removed", a.evaluate("LOCATIONS") == ["Coffee Shop", "Office Stock"]
+          and "Caboose" not in a.inner_html("#receiveLocationSelect") + a.inner_html("#useLocationSelect") + a.inner_html("#locationFilter"))
 
     a.click("#btnMove"); a.fill("#moveManualUpc", V); a.click("#moveLookupBtn")
-    a.select_option("#moveFromLocation", "Office Stock"); a.select_option("#moveToLocation", "Camper Caboose")
+    a.select_option("#moveFromLocation", "Office Stock"); a.select_option("#moveToLocation", "Coffee Shop")
     a.fill("#moveQuantity", "1"); a.click("#moveExecuteBtn")
-    check("move 1 moves exactly 1", stock(a, V) == {"Coffee Shop": 2, "Office Stock": 3, "Camper Caboose": 1}, stock(a, V))
+    check("move 1 moves exactly 1", stock(a, V) == {"Coffee Shop": 3, "Office Stock": 3}, stock(a, V))
     a.fill("#moveManualUpc", V); a.click("#moveLookupBtn")
-    a.select_option("#moveFromLocation", "Camper Caboose"); a.select_option("#moveToLocation", "Coffee Shop")
+    a.select_option("#moveFromLocation", "Coffee Shop"); a.select_option("#moveToLocation", "Office Stock")
     a.fill("#moveQuantity", "5"); a.click("#moveExecuteBtn")
-    check("can't move more than the source has", stock(a, V)["Camper Caboose"] == 1 and "Only 1" in a.inner_text("#moveStatus"))
+    check("can't move more than the source has", stock(a, V)["Coffee Shop"] == 3 and "Only 3" in a.inner_text("#moveStatus"))
 
     a.click("#btnUse"); a.select_option("#useLocationSelect", "")
     a.fill("#useManualUpc", V); a.press("#useManualUpc", "Enter")
-    check("use (any location) takes from Coffee Shop first", stock(a, V)["Coffee Shop"] == 1, stock(a, V))
-    a.select_option("#useLocationSelect", "Camper Caboose")
-    a.fill("#useManualUpc", V); a.press("#useManualUpc", "Enter")
-    a.fill("#useManualUpc", V); a.press("#useManualUpc", "Enter")
-    check("use at a location stops at 0 with a warning", stock(a, V)["Camper Caboose"] == 0 and "Nothing was subtracted" in a.inner_text("#useStatus"))
+    check("use (any location) takes from Coffee Shop first", stock(a, V) == {"Coffee Shop": 2, "Office Stock": 3}, stock(a, V))
+    a.select_option("#useLocationSelect", "Office Stock")
+    for _ in range(4):
+        a.fill("#useManualUpc", V); a.press("#useManualUpc", "Enter")
+    check("use at a location stops at 0 with a warning", stock(a, V)["Office Stock"] == 0 and "Nothing was subtracted" in a.inner_text("#useStatus"))
+    a.reload(); a.wait_for_selector("#mainArea", state="visible")
+    check("one-time count reset doesn't repeat on later loads", stock(a, V) == {"Coffee Shop": 2, "Office Stock": 0}, stock(a, V))
 
     # ---------- scanner input ----------
     a.click("#btnReceive"); a.select_option("#receiveLocationSelect", "Office Stock")
@@ -190,7 +194,7 @@ with sync_playwright() as p:
     a.evaluate("""inventory['111111111116']=normalizeItem({upc:'111111111116',name:'<img src=x onerror="window.__xss=1">',qty:1});commit()""")
     a.fill("#invSearch", ""); a.wait_for_timeout(200)
     check("HTML in item names is not executed", not a.evaluate("window.__xss===1") and "<img" in a.inner_text("#inventoryBody"))
-    a.click("#btnInventory"); a.select_option("#locationFilter", "Camper Caboose")
+    a.click("#btnInventory"); a.select_option("#locationFilter", "Office Stock")
     check("location filter hides items with none there", "Vanilla" not in a.inner_text("#inventoryBody"))
     a.select_option("#locationFilter", "")
 
@@ -224,7 +228,8 @@ with sync_playwright() as p:
     m.reload()
     check("old auto-unlock flag no longer bypasses PIN", not m.is_visible("#mainArea"))
     m.fill("#pinInput", "1357"); m.fill("#pinConfirmInput", "1357"); m.click("#loginBtn")
-    check("old single-location data migrates", stock(m, V) == {"Coffee Shop": 0, "Office Stock": 0, "Camper Caboose": 5}, stock(m, V))
+    check("relaunch reset: counts cleared to 0", stock(m, V) == {"Coffee Shop": 0, "Office Stock": 0}, stock(m, V))
+    check("relaunch reset: UPC library kept (name, par)", inv(m)[V]["name"] == "Vanilla" and inv(m)[V]["par"] == 6, inv(m)[V])
 
     # ---------- multi-device sync ----------
     def connect(pg, key="test-key"):
@@ -250,7 +255,7 @@ with sync_playwright() as p:
     a.click("#btnSyncNow"); a.wait_for_timeout(600)
     bdev.click("#btnSyncNow"); bdev.wait_for_timeout(600)
     a.click("#btnSyncNow"); a.wait_for_timeout(600)
-    exp = {"Coffee Shop": shop0 - 1, "Office Stock": off0 + 2, "Camper Caboose": stock(a, V)["Camper Caboose"]}
+    exp = {"Coffee Shop": shop0 - 1, "Office Stock": off0 + 2}
     check("simultaneous changes on two devices both survive", stock(a, V) == exp and stock(bdev, V) == exp, (stock(a, V), stock(bdev, V), exp))
 
     bdev.click("#btnInventory"); bdev.fill("#invSearch", "oat milk case"); bdev.click(".edit-btn"); bdev.click("#modalDeleteBtn")
@@ -259,7 +264,7 @@ with sync_playwright() as p:
     check("delete on one device removes it everywhere", "099999999999" not in inv(a))
     sheet = json.loads(urllib.request.urlopen(f"http://127.0.0.1:{MOCK_PORT}/__sheets").read())
     check("Sheet keeps UPC leading zeros", any(r and r[0] == V for r in sheet["Items"]))
-    check("Stock tab shows per-location counts", sheet["Stock"][0][4:7] == ["Coffee Shop", "Office Stock", "Camper Caboose"])
+    check("Stock tab shows per-location counts", sheet["Stock"][0][4:7] == ["Coffee Shop", "Office Stock", "Total"])
 
     for pg in (a, bdev, m):
         check(f"no JavaScript errors on device {pg.name}", not pg.errors, pg.errors)

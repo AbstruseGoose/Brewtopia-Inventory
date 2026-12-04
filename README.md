@@ -1,6 +1,6 @@
 # Brewtopia Inventory
 
-Barcode-driven inventory for Brewtopia Craft Coffee. It tracks syrups, milks, toppings, cups and supplies across three locations: **Coffee Shop**, **Office Stock** and **Camper Caboose**.
+Barcode-driven inventory for Brewtopia Craft Coffee. It tracks syrups, milks, toppings, cups and supplies across two locations: **Coffee Shop** and **Office Stock**.
 
 The whole app is a single static page (`index.html`). It works with a phone camera, a handheld USB/Bluetooth barcode scanner, or typed UPCs. It can also sync between devices through a Google Sheet.
 
@@ -53,7 +53,7 @@ HTTPS is required for the camera. GitHub Pages provides it, and opening the file
 ## Daily use
 
 - **Receive Stock**: pick the location, then scan each bottle once (or scan a case barcode). Review the list (−1 or ✕ fixes mis-scans), then tap **Apply to Inventory**. An unknown barcode opens a form; the product database fills in what it can.
-- **Use Item**: scan an empty before tossing it, and 1 is subtracted from the chosen location. "Any location" takes from Coffee Shop first, then Office, then Caboose.
+- **Use Item**: scan an empty before tossing it, and 1 is subtracted from the chosen location. "Any location" takes from Coffee Shop first, then Office Stock.
 - **Move Item**: scan, then pick From, To and how many.
 - **Inventory**: search, filter by location, and **Edit** to fix details or correct the count at each location.
 - **Cases**: give the case barcode its own item of type *Case*, pointing at the single-unit UPC and the number of units per case. Scanning the case adds (or uses) that many units.
@@ -66,7 +66,7 @@ HTTPS is required for the camera. GitHub Pages provides it, and opening the file
 - **Export / Print** gives a printable count sheet with low and out-of-stock rows highlighted.
 
 ## Upgrading from the Dec 2025 version
-Existing data on each device is converted automatically the first time the new version opens. Each item's quantity is kept at the location it was assigned to. Each device asks for a new PIN once (the old PIN, 6251, is gone).
+The first time the new version opens on a device, **all counts reset to 0**. This is a one-time fresh start. Item details (names, UPCs, brands, par levels and case setups) are kept, so scanning picks up where you left off; only the counts are cleared. Camper Caboose was removed as a location. Each device asks for a new PIN once (the old PIN, 6251, is gone).
 
 ## Running the tests
 ```bash
