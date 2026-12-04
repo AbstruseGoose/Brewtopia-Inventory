@@ -1,7 +1,7 @@
 {
   "name": "Brewtopia Inventory",
   "short_name": "Inventory",
-  "start_url": "./index.html",
+  "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "background_color": "#0d1117",
