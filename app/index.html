@@ -1,0 +1,1883 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Brewtopia Inventory</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#0d1117">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Inventory">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <style>
+
+    :root {
+      color-scheme: dark;
+      --bg-body: #0d1117;
+      --bg-card: rgba(22, 27, 34, 0.92);
+      --bg-card-soft: rgba(22, 27, 34, 0.6);
+      --border-subtle: #30363d;
+      --text-primary: #e6edf3;
+      --text-muted: #8b949e;
+      --accent: #2f81f7;
+      --accent-soft: rgba(47, 129, 247, 0.2);
+
+      --cat-syrup: rgba(244, 114, 182, 0.18);
+      --cat-syrup-border: rgba(244, 114, 182, 0.6);
+      --cat-milk: rgba(56, 189, 248, 0.18);
+      --cat-milk-border: rgba(56, 189, 248, 0.6);
+      --cat-topping: rgba(251, 191, 36, 0.18);
+      --cat-topping-border: rgba(251, 191, 36, 0.6);
+      --cat-cup: rgba(52, 211, 153, 0.18);
+      --cat-cup-border: rgba(52, 211, 153, 0.6);
+      --cat-other: rgba(148, 163, 184, 0.18);
+      --cat-other-border: rgba(148, 163, 184, 0.6);
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: radial-gradient(circle at top, #161b22 0, #0d1117 55%, #020409 100%);
+      color: var(--text-primary);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: stretch;
+      padding: 16px;
+    }
+
+    .app {
+      width: 100%;
+      max-width: 920px;
+      margin: 0 auto;
+    }
+
+    h1, h2, h3, h4 {
+      margin: 0 0 0.3rem;
+      font-weight: 600;
+    }
+
+    p { margin: 0.2rem 0 0.6rem; }
+
+    .card {
+      background: var(--bg-card);
+      border-radius: 16px;
+      padding: 16px 18px;
+      margin-bottom: 16px;
+      border: 1px solid var(--border-subtle);
+      box-shadow:
+        0 18px 45px rgba(0, 0, 0, 0.55),
+        0 0 0 1px rgba(255, 255, 255, 0.02);
+      backdrop-filter: blur(18px);
+    }
+
+    .card-soft {
+      background: var(--bg-card-soft);
+      border-radius: 14px;
+      padding: 14px 16px;
+      border: 1px solid rgba(48, 54, 61, 0.9);
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 9px 14px;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      font-size: 14px;
+      font-weight: 500;
+      cursor: pointer;
+      background: linear-gradient(135deg, #238636, #2ea043);
+      color: #f0fdf4;
+      box-shadow: 0 0 0 1px rgba(0,0,0,0.4), 0 8px 18px rgba(34,197,94,0.35);
+      transition: transform 0.08s ease, box-shadow 0.08s ease, background 0.08s ease, opacity 0.08s ease;
+      white-space: nowrap;
+    }
+    .btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 0 0 1px rgba(0,0,0,0.5), 0 10px 22px rgba(34,197,94,0.55);
+    }
+    .btn:active {
+      transform: translateY(0);
+      box-shadow: 0 0 0 1px rgba(0,0,0,0.6), 0 3px 8px rgba(34,197,94,0.5);
+    }
+
+    .btn.secondary {
+      background: linear-gradient(135deg, #21262d, #161b22);
+      color: var(--text-primary);
+      border-color: #30363d;
+      box-shadow: 0 0 0 1px rgba(0,0,0,0.7), 0 8px 18px rgba(0,0,0,0.4);
+    }
+    .btn.secondary:hover {
+      background: linear-gradient(135deg, #262b33, #161b22);
+    }
+
+    .btn.danger {
+      background: linear-gradient(135deg, #b91c1c, #ef4444);
+      box-shadow: 0 0 0 1px rgba(0,0,0,0.7), 0 8px 18px rgba(239,68,68,0.4);
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: default;
+      transform: none;
+      box-shadow: 0 0 0 1px rgba(0,0,0,0.5), 0 0 0 rgba(0,0,0,0);
+    }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid #30363d;
+      background: #010409;
+      color: var(--text-primary);
+      font-size: 14px;
+      margin: 4px 0 10px;
+      outline: none;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 1px var(--accent-soft);
+    }
+
+    label {
+      font-size: 13px;
+      color: var(--text-muted);
+      display: block;
+      margin-top: 4px;
+    }
+
+    .small-text {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    .muted { color: var(--text-muted); }
+
+    .grid-buttons {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .flex-row {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-wrap: wrap;
+    }
+    .flex-row > * {
+      flex: 1;
+      min-width: 0;
+    }
+    .flex-row.right { justify-content: flex-end; }
+
+    .status {
+      font-size: 12px;
+      margin-top: 6px;
+      color: var(--text-muted);
+    }
+    .status.ok { color: #4ade80; }
+    .status.error { color: #f97373; }
+
+    .hidden { display: none !important; }
+
+    .pill-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 4px;
+    }
+    .pill {
+      padding: 4px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      border: 1px solid #30363d;
+      background: #010409;
+      color: var(--text-muted);
+    }
+
+
+
+
+    .scan-hint {
+      font-size: 12px;
+      color: var(--text-muted);
+      margin-top: 6px;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      border-bottom: 1px solid #21262d;
+      padding: 6px 4px;
+      text-align: left;
+    }
+    th {
+      font-size: 11px;
+      color: var(--text-muted);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    tr.stock-zero {
+      background: linear-gradient(to right, rgba(127, 29, 29, 0.38), transparent);
+    }
+    tr.stock-low {
+      background: linear-gradient(to right, rgba(180, 83, 9, 0.28), transparent);
+    }
+
+    .chip {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      border: 1px solid #30363d;
+      background: #020617;
+    }
+    .chip-cat-syrup {
+      background: var(--cat-syrup);
+      border-color: var(--cat-syrup-border);
+      color: #f472b6;
+    }
+    .chip-cat-milk {
+      background: var(--cat-milk);
+      border-color: var(--cat-milk-border);
+      color: #38bdf8;
+    }
+    .chip-cat-topping {
+      background: var(--cat-topping);
+      border-color: var(--cat-topping-border);
+      color: #facc15;
+    }
+    .chip-cat-cup {
+      background: var(--cat-cup);
+      border-color: var(--cat-cup-border);
+      color: #4ade80;
+    }
+    .chip-cat-other {
+      background: var(--cat-other);
+      border-color: var(--cat-other-border);
+      color: #e5e7eb;
+    }
+
+    .muted-label {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-muted);
+    }
+
+    .search-results {
+      max-height: 280px;
+      overflow-y: auto;
+      border: 1px solid var(--border-subtle);
+      border-radius: 8px;
+      background: var(--bg-card-soft);
+      margin-top: 8px;
+    }
+
+    .search-result-item {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border-subtle);
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    .search-result-item:last-child {
+      border-bottom: none;
+    }
+
+    .search-result-item:hover {
+      background: rgba(47, 129, 247, 0.12);
+    }
+
+    .search-result-name {
+      font-size: 14px;
+      font-weight: 600;
+      color: var(--text-primary);
+      margin-bottom: 4px;
+    }
+
+    .search-result-details {
+      font-size: 12px;
+      color: var(--text-muted);
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .search-empty {
+      padding: 20px;
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 13px;
+    }
+
+    .inventory-toolbar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+      margin-top: 4px;
+    }
+    .inventory-toolbar > * {
+      flex: 1;
+      min-width: 0;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.55);
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      z-index: 40;
+      backdrop-filter: blur(6px);
+    }
+    .modal {
+      width: 100%;
+      max-width: 480px;
+      max-height: 90vh;
+      background: rgba(13,17,23,0.98);
+      border-radius: 16px;
+      border: 1px solid rgba(48,54,61,0.95);
+      box-shadow:
+        0 25px 60px rgba(0,0,0,0.7),
+        0 0 0 1px rgba(255,255,255,0.03);
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .modal-content {
+      overflow-y: auto;
+      padding: 16px 18px 14px;
+      flex: 1;
+    }
+    .modal-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 6px;
+    }
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 8px;
+      margin-top: 6px;
+    }
+
+    .stock-chips { display: flex; flex-wrap: wrap; gap: 4px; }
+    .stock-chip {
+      font-size: 11px;
+      padding: 1px 7px;
+      border-radius: 999px;
+      border: 1px solid #30363d;
+      background: #010409;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+    .loc-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+      gap: 8px;
+    }
+    .receive-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 3px 0;
+    }
+    .link-btn {
+      background: none;
+      border: none;
+      color: var(--text-muted);
+      cursor: pointer;
+      font-size: 13px;
+      padding: 2px 6px;
+    }
+    .link-btn:hover { color: #f97373; }
+    .sync-badge.warn { color: #fbbf24; }
+    .sync-badge.ok { color: #4ade80; }
+    .sync-badge.error { color: #f97373; }
+
+    @media (max-width: 600px) {
+      body { padding: 10px; }
+      .col-brand, .col-upc { display: none; }
+      .move-fields > * { flex: 1 1 100%; }
+      th, td { padding: 6px 3px; }
+    }
+  
+    /* ---------- tablet / kiosk additions ---------- */
+    body { padding: 12px; }
+    .app { max-width: 1100px; }
+    .screen-center { max-width: 460px; margin: 4vh auto 0; }
+    .btn.big { font-size: 18px; padding: 16px 18px; border-radius: 14px; }
+    .topbar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+    .topbar .grow { flex: 1; min-width: 160px; }
+    .topbar h2 { margin: 0; }
+    .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+    .tab { background: #161b22; border: 1px solid #30363d; color: var(--text-primary); border-radius: 999px;
+           padding: 10px 16px; font-size: 15px; cursor: pointer; }
+    .tab.active { background: var(--accent); border-color: var(--accent); }
+    .badge { font-size: 12px; padding: 3px 9px; border-radius: 999px; border: 1px solid #30363d; white-space: nowrap; }
+    .badge.ok { color: #4ade80; border-color: rgba(74,222,128,.4); }
+    .badge.warn { color: #fbbf24; border-color: rgba(251,191,36,.4); }
+    .badge.error { color: #f97373; border-color: rgba(249,115,115,.4); }
+
+    /* PIN pad */
+    .pin-dots { display: flex; justify-content: center; gap: 12px; margin: 14px 0 18px; min-height: 22px; }
+    .pin-dot { width: 18px; height: 18px; border-radius: 50%; border: 2px solid #8b949e; }
+    .pin-dot.filled { background: var(--text-primary); border-color: var(--text-primary); }
+    .pinpad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .pinpad button { font-size: 28px; padding: 18px 0; border-radius: 16px; border: 1px solid #30363d;
+                     background: #161b22; color: var(--text-primary); cursor: pointer; user-select: none; }
+    .pinpad button:active { background: #21262d; }
+    .pinpad button.go { background: linear-gradient(135deg, #238636, #2ea043); border-color: transparent; font-size: 20px; }
+
+    /* Mode toggle */
+    .mode-toggle { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .mode-btn { font-size: 20px; font-weight: 700; padding: 18px 10px; border-radius: 16px; cursor: pointer;
+                border: 2px solid #30363d; background: #0d1117; color: var(--text-muted); }
+    .mode-btn.in.active { background: rgba(46,160,67,.18); border-color: #2ea043; color: #4ade80; }
+    .mode-btn.out.active { background: rgba(239,68,68,.15); border-color: #ef4444; color: #fca5a5; }
+    .mode-hint { font-size: 13px; color: var(--text-muted); margin-top: 6px; }
+
+    /* Big scan toast (readable from across the room) */
+    #toast { position: fixed; left: 50%; top: 14px; transform: translateX(-50%); z-index: 100;
+             width: min(680px, calc(100% - 24px)); padding: 18px 22px; border-radius: 18px; font-size: 22px;
+             font-weight: 700; box-shadow: 0 20px 50px rgba(0,0,0,.6); display: none; text-align: center; }
+    #toast.show { display: block; }
+    #toast.in { background: #14532d; color: #dcfce7; border: 2px solid #22c55e; }
+    #toast.out { background: #7f1d1d; color: #fee2e2; border: 2px solid #ef4444; }
+    #toast.warn { background: #78350f; color: #fef3c7; border: 2px solid #f59e0b; }
+    #toast.info { background: #1e3a8a; color: #dbeafe; border: 2px solid #3b82f6; }
+    #toast small { display: block; font-size: 15px; font-weight: 500; margin-top: 4px; opacity: .9; }
+
+    /* Activity feed */
+    .feed { display: flex; flex-direction: column; gap: 6px; }
+    .feed-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px;
+                background: #0d1117; border: 1px solid #21262d; }
+    .feed-row .delta { font-weight: 800; font-size: 18px; min-width: 44px; text-align: center; }
+    .feed-row .delta.plus { color: #4ade80; } .feed-row .delta.minus { color: #f87171; } .feed-row .delta.zero { color: #fbbf24; }
+    .feed-row .what { flex: 1; min-width: 0; }
+    .feed-row .what .small-text { display: block; }
+    .feed-row.undone { opacity: .45; text-decoration: line-through; }
+
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+    .list-row { display: flex; align-items: center; gap: 10px; padding: 10px 4px; border-bottom: 1px solid #21262d; }
+    .list-row .grow { flex: 1; min-width: 0; }
+    .scan-test { font-family: ui-monospace, monospace; font-size: 15px; padding: 10px; background: #010409;
+                 border: 1px dashed #30363d; border-radius: 8px; min-height: 40px; word-break: break-all; }
+    @media (max-width: 760px) { .grid-2 { grid-template-columns: 1fr; } }
+    @media (max-width: 600px) { .col-brand, .col-upc { display: none; } }
+  </style>
+</head>
+<body>
+<div id="toast"></div>
+<div class="app">
+
+  <!-- FIRST-TIME SETUP (no manager yet) -->
+  <div id="setupScreen" class="screen-center hidden">
+    <div class="card">
+      <h1>Brewtopia Inventory</h1>
+      <p class="small-text">First-time setup. Create the manager account, then name this tablet.</p>
+      <label>Your name</label><input id="setupName" type="text" autocomplete="off" placeholder="e.g. Jim" />
+      <label>Manager PIN (4–8 digits)</label><input id="setupPin" type="password" inputmode="numeric" autocomplete="off" />
+      <label>Confirm PIN</label><input id="setupPin2" type="password" inputmode="numeric" autocomplete="off" />
+      <label>Name this tablet</label><input id="setupDevice" type="text" autocomplete="off" placeholder="e.g. Office Tablet" />
+      <label>Where is it?</label><select id="setupLocation" class="loc-select"></select>
+      <button id="setupBtn" class="btn big" style="width:100%;margin-top:6px;">Create &amp; Start</button>
+      <div id="setupStatus" class="status"></div>
+    </div>
+  </div>
+
+  <!-- REGISTER THIS TABLET -->
+  <div id="registerScreen" class="screen-center hidden">
+    <div class="card">
+      <h1>Set up this tablet</h1>
+      <p class="small-text">A manager PIN is needed once to connect a new tablet.</p>
+      <label>Tablet name</label><input id="regName" type="text" autocomplete="off" placeholder="e.g. Shop Tablet" />
+      <label>Where is it?</label><select id="regLocation" class="loc-select"></select>
+      <label>Scans with no prefix should…</label>
+      <select id="regMode"><option value="in">Scan IN (receiving)</option><option value="out">Scan OUT (used / trash)</option></select>
+      <label>Manager PIN</label><input id="regPin" type="password" inputmode="numeric" autocomplete="off" />
+      <button id="regBtn" class="btn big" style="width:100%;margin-top:6px;">Connect Tablet</button>
+      <div id="regStatus" class="status"></div>
+    </div>
+  </div>
+
+  <!-- LOCK SCREEN -->
+  <div id="lockScreen" class="hidden">
+    <div class="topbar">
+      <div class="grow">
+        <h2 id="lockDeviceName">Tablet</h2>
+        <div class="small-text" id="lockLocation"></div>
+      </div>
+      <span class="badge" id="lockSync">…</span>
+    </div>
+    <div class="grid-2">
+      <div class="card">
+        <div class="muted-label">On shift</div>
+        <div style="display:flex;align-items:center;gap:10px;margin:4px 0 2px;">
+          <h2 id="lockShift" style="margin:0;flex:1;">Nobody</h2>
+          <button id="endShiftBtn" class="btn secondary hidden" style="font-size:12px;padding:6px 12px;">End shift</button>
+        </div>
+        <p class="small-text" id="lockScanHint"></p>
+        <div class="muted-label" style="margin-top:10px;">Recent scans on this tablet</div>
+        <div id="lockFeed" class="feed" style="margin-top:6px;"></div>
+      </div>
+      <div class="card">
+        <div style="text-align:center;" class="small-text">Enter your PIN</div>
+        <div class="pin-dots" id="pinDots"></div>
+        <div class="pinpad" id="pinPad">
+          <button data-k="1">1</button><button data-k="2">2</button><button data-k="3">3</button>
+          <button data-k="4">4</button><button data-k="5">5</button><button data-k="6">6</button>
+          <button data-k="7">7</button><button data-k="8">8</button><button data-k="9">9</button>
+          <button data-k="del">⌫</button><button data-k="0">0</button><button data-k="go" class="go">Unlock</button>
+        </div>
+        <div id="lockStatus" class="status" style="text-align:center;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MAIN (unlocked) -->
+  <div id="mainScreen" class="hidden">
+    <div class="topbar">
+      <div class="grow">
+        <h2>Brewtopia Inventory</h2>
+        <div class="small-text" id="mainWho"></div>
+      </div>
+      <span class="badge" id="mainSync">…</span>
+      <button id="lockBtn" class="btn secondary">🔒 Lock</button>
+    </div>
+    <div class="tabs" id="tabs">
+      <button class="tab active" data-tab="scan">📦 Scan</button>
+      <button class="tab" data-tab="move">🔄 Move</button>
+      <button class="tab" data-tab="inventory">📋 Inventory</button>
+      <button class="tab admin-only" data-tab="history">🕘 History</button>
+      <button class="tab admin-only" data-tab="manage">⚙️ Manage</button>
+    </div>
+
+    <!-- SCAN -->
+    <div id="tab-scan" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <div class="mode-toggle">
+            <button class="mode-btn in" data-mode="in">⬇ SCAN IN<br><span class="small-text">received</span></button>
+            <button class="mode-btn out" data-mode="out">⬆ SCAN OUT<br><span class="small-text">used / tossed</span></button>
+          </div>
+          <div class="mode-hint" id="modeHint"></div>
+          <label>Location</label>
+          <select id="scanLocation" class="loc-select"></select>
+          <div class="scan-hint">No barcode? Type the UPC, or search by name:</div>
+          <div class="flex-row">
+            <input id="manualUpc" type="text" inputmode="numeric" autocomplete="off" placeholder="UPC" />
+            <input id="manualQty" type="number" min="1" value="1" style="flex:0 0 80px;" />
+            <button id="manualBtn" class="btn secondary" style="flex:0 0 auto;">Go</button>
+          </div>
+          <input id="nameSearch" type="text" autocomplete="off" placeholder="Search items by name…" />
+          <div id="nameResults" class="search-results hidden"></div>
+        </div>
+        <div class="card">
+          <div class="muted-label">Recent on this tablet</div>
+          <div id="mainFeed" class="feed" style="margin-top:6px;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- MOVE -->
+    <div id="tab-move" class="tab-panel hidden">
+      <div class="card">
+        <h3>Move between locations</h3>
+        <p class="small-text">Scan the item (or type/search), then pick where it's going.</p>
+        <div class="flex-row">
+          <input id="moveUpc" type="text" inputmode="numeric" autocomplete="off" placeholder="Scan or type UPC" />
+          <button id="moveLookupBtn" class="btn secondary" style="flex:0 0 auto;">Find</button>
+        </div>
+        <div id="moveInfo" class="card-soft hidden" style="margin-top:8px;">
+          <div id="moveName" style="font-weight:600;"></div>
+          <div id="moveOnHand" class="small-text" style="margin:4px 0 8px;"></div>
+          <div class="flex-row">
+            <div><label>From</label><select id="moveFrom"></select></div>
+            <div><label>To</label><select id="moveTo"></select></div>
+            <div><label id="moveQtyLabel">How many</label><input id="moveQty" type="number" min="1" value="1" /></div>
+          </div>
+          <button id="moveBtn" class="btn big" style="width:100%;">Move</button>
+        </div>
+        <div id="moveStatus" class="status"></div>
+      </div>
+    </div>
+
+    <!-- INVENTORY -->
+    <div id="tab-inventory" class="tab-panel hidden">
+      <div class="card">
+        <div class="inventory-toolbar">
+          <input id="invSearch" type="text" autocomplete="off" placeholder="Search name, brand, category, UPC" />
+          <select id="invLocation" class="loc-select" data-all="All locations"></select>
+          <label style="display:flex;align-items:center;gap:6px;flex:0 0 auto;margin:0;">
+            <input id="invReorder" type="checkbox" style="width:auto;margin:0;" /> Needs reorder
+          </label>
+        </div>
+        <div style="margin-top:8px;max-height:60vh;overflow:auto;border-radius:12px;border:1px solid #21262d;">
+          <table>
+            <thead><tr><th>Item</th><th class="col-brand">Brand</th><th>Where</th><th class="col-upc">UPC</th><th>Cat.</th><th id="invQtyHead">Total</th><th>Par</th><th></th></tr></thead>
+            <tbody id="invBody"></tbody>
+          </table>
+        </div>
+        <div class="flex-row" style="margin-top:8px;">
+          <div id="invStatus" class="status" style="flex:2;"></div>
+          <button id="printBtn" class="btn secondary" style="flex:0 0 auto;">🖨️ Print / PDF</button>
+          <button id="newItemBtn" class="btn secondary" style="flex:0 0 auto;">＋ New item</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- HISTORY (manager) -->
+    <div id="tab-history" class="tab-panel hidden">
+      <div class="card">
+        <div class="inventory-toolbar">
+          <select id="histStaff"><option value="">Everyone</option></select>
+          <select id="histKind">
+            <option value="">All changes</option><option value="in">Scanned in</option><option value="out">Scanned out</option>
+            <option value="move">Moves</option><option value="set">Count corrections</option><option value="unknown">Unknown barcodes</option>
+          </select>
+          <button id="histRefresh" class="btn secondary" style="flex:0 0 auto;">Refresh</button>
+        </div>
+        <div style="margin-top:8px;max-height:65vh;overflow:auto;border-radius:12px;border:1px solid #21262d;">
+          <table>
+            <thead><tr><th>When</th><th>Who</th><th>Item</th><th>Change</th><th>Where</th><th class="col-upc">Tablet</th></tr></thead>
+            <tbody id="histBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- MANAGE (manager) -->
+    <div id="tab-manage" class="tab-panel hidden">
+      <div class="grid-2">
+        <div class="card">
+          <h3>Staff</h3>
+          <p class="small-text">Each person gets their own PIN, so history shows who did what.</p>
+          <div id="staffList"></div>
+          <div class="card-soft" style="margin-top:10px;">
+            <div class="muted-label">Add staff</div>
+            <div class="flex-row">
+              <input id="newStaffName" type="text" autocomplete="off" placeholder="Name" />
+              <input id="newStaffPin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN (4–8 digits)" />
+            </div>
+            <div class="flex-row">
+              <select id="newStaffRole"><option value="staff">Barista</option><option value="admin">Manager</option></select>
+              <button id="addStaffBtn" class="btn">Add</button>
+            </div>
+            <div id="staffStatus" class="status"></div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Tablets &amp; scanners</h3>
+          <div id="deviceList"></div>
+          <div class="card-soft" style="margin-top:10px;">
+            <div class="muted-label">Scanner test (this tablet)</div>
+            <p class="small-text">Scan anything. Shows exactly what the scanner sent and where it would go, so you can check prefixes.</p>
+            <div id="scanTest" class="scan-test">Waiting for a scan…</div>
+          </div>
+        </div>
+        <div class="card">
+          <h3>Data</h3>
+          <button id="backupBtn" class="btn secondary" style="width:100%;">💾 Download backup (.json)</button>
+          <div class="card-soft" style="margin-top:10px;">
+            <div class="muted-label">Import items</div>
+            <p class="small-text">From a backup, or from the old phone app's “Download HTML/Backup” file.</p>
+            <label style="display:flex;align-items:center;gap:8px;">
+              <input id="importZero" type="checkbox" checked style="width:auto;margin:0;" /> Start counts at 0 (keep the UPC library only)
+            </label>
+            <button id="importBtn" class="btn secondary" style="width:100%;">📥 Choose file…</button>
+            <input type="file" id="importFile" accept=".html,.htm,.json,text/html,application/json" class="hidden" />
+            <div id="importStatus" class="status"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ITEM MODAL -->
+  <div id="itemModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header" style="padding:16px 18px 6px;">
+        <div><div class="muted-label" id="mLabel">New Item</div><h3 id="mTitle">Describe this item</h3></div>
+        <button id="mClose" class="btn secondary" style="padding:4px 10px;font-size:11px;">✕</button>
+      </div>
+      <div class="modal-content">
+        <div class="small-text" id="mSubtitle"></div>
+        <label>UPC</label><input id="mUpc" type="text" inputmode="numeric" />
+        <label>Item name</label><input id="mName" type="text" placeholder="e.g. Vanilla Syrup" />
+        <label>Type</label>
+        <select id="mType"><option value="unit">Unit (single item)</option><option value="case">Case (bundle of units)</option></select>
+        <div id="mCaseFields" class="hidden" style="background:rgba(47,129,247,0.08);padding:12px;border-radius:8px;margin:8px 0;border:1px solid rgba(47,129,247,0.3);">
+          <label>Unit UPC inside this case</label><input id="mUnitUpc" type="text" inputmode="numeric" />
+          <label>Units per case</label><input id="mUnitsPerCase" type="number" min="1" />
+          <p class="small-text">Scanning the case adds/uses that many units of the unit UPC.</p>
+        </div>
+        <label>Category</label><select id="mCategory"></select>
+        <div id="mCustomCatWrap" style="display:none;"><label>New category name (optional)</label><input id="mCustomCat" type="text" /></div>
+        <div id="mReceiveWrap" class="flex-row">
+          <div><label id="mQtyLabel">Received now</label><input id="mQty" type="number" min="0" value="1" /></div>
+          <div><label>At</label><select id="mReceiveLoc" class="loc-select"></select></div>
+        </div>
+        <div id="mCountsWrap" class="hidden"><label>Count on hand (manager correction)</label><div id="mCounts" class="loc-grid"></div></div>
+        <div class="flex-row">
+          <div><label>Brand</label><input id="mBrand" type="text" /></div>
+          <div><label>Size</label><input id="mSize" type="text" placeholder="750ml" /></div>
+          <div><label>Unit</label><input id="mUnit" type="text" placeholder="bottle" /></div>
+        </div>
+        <div class="flex-row">
+          <div><label>Par (target, all locations)</label><input id="mPar" type="number" min="0" /></div>
+          <div><label>Reorder at</label><input id="mReorder" type="number" min="0" /></div>
+          <div><label>Cost/unit ($)</label><input id="mCost" type="number" min="0" step="0.01" /></div>
+        </div>
+        <label>Supplier</label><input id="mSupplier" type="text" />
+        <label>Serving size</label><input id="mServing" type="text" />
+        <label style="display:flex;align-items:center;gap:8px;margin-top:8px;"><input id="mSugarFree" type="checkbox" style="width:auto;margin:0;" /> Sugar free</label>
+        <label>Notes</label><textarea id="mNotes" rows="2"></textarea>
+        <div id="mStatus" class="status"></div>
+      </div>
+      <div class="modal-actions" style="padding:6px 18px 14px;border-top:1px solid rgba(48,54,61,0.5);">
+        <button id="mDelete" class="btn danger hidden">Delete</button>
+        <div style="flex:1;"></div>
+        <button id="mCancel" class="btn secondary">Cancel</button>
+        <button id="mSave" class="btn">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- DEVICE MODAL (manager) -->
+  <div id="deviceModal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header" style="padding:16px 18px 6px;">
+        <div><div class="muted-label">Tablet</div><h3 id="dTitle">Tablet settings</h3></div>
+        <button id="dClose" class="btn secondary" style="padding:4px 10px;font-size:11px;">✕</button>
+      </div>
+      <div class="modal-content">
+        <label>Name</label><input id="dName" type="text" />
+        <label>Location (where its scans count)</label><select id="dLocation" class="loc-select"></select>
+        <label>Scans with no prefix (and on the lock screen) go…</label>
+        <select id="dMode"><option value="in">IN (receiving)</option><option value="out">OUT (used / trash)</option></select>
+        <div class="flex-row">
+          <div><label>Scan-OUT prefix (trash-can scanner)</label><input id="dOutPrefix" type="text" placeholder="e.g. O" /></div>
+          <div><label>Scan-IN prefix (handheld)</label><input id="dInPrefix" type="text" placeholder="e.g. I" /></div>
+        </div>
+        <p class="small-text">Program each scanner to add its prefix before the barcode (see README). A prefixed scan always goes the right way, whatever screen is showing.</p>
+        <label>Auto-lock after (seconds idle)</label><input id="dLock" type="number" min="15" max="3600" />
+        <div id="dStatus" class="status"></div>
+      </div>
+      <div class="modal-actions" style="padding:6px 18px 14px;border-top:1px solid rgba(48,54,61,0.5);">
+        <button id="dRemove" class="btn danger">Remove tablet</button>
+        <div style="flex:1;"></div>
+        <button id="dCancel" class="btn secondary">Cancel</button>
+        <button id="dSave" class="btn">Save</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  /***************
+   * STATE
+   ***************/
+  const K = { device: "bi_device_token", user: "bi_user", cache: "bi_cache", pending: "bi_pending", feed: "bi_feed" };
+  const STANDARD_CATEGORIES = ["Syrup", "Milk", "Topping", "Cup", "Other"];
+  const UNDO_WINDOW_MS = 15 * 60 * 1000;
+  const SYNC_EVERY_MS = 15000;
+
+  let LOCATIONS = ["Coffee Shop", "Office Stock"];
+  let deviceToken = localStorage.getItem(K.device) || "";
+  let device = null;                       // {id, name, location, settings, shift}
+  let session = loadJson(K.user, null);    // {userToken, user:{id,name,role}}
+  let inventory = {};                      // upc -> item with stock {loc: qty}
+  let pending = Object.assign({ ops: [], items: {}, deletes: [] }, loadJson(K.pending, {}));
+  let feed = loadJson(K.feed, []);         // recent actions on this tablet
+  let mode = "in";
+  let online = true;
+  let syncing = false, syncAgain = false, syncTimer = null;
+  let lastActivity = Date.now();
+  let modalMode = "create", modalUpc = null, modalAfterSave = null;
+  let moveTarget = null;
+  let editingDevice = null;
+
+  const $ = id => document.getElementById(id);
+
+  function loadJson(key, fallback) {
+    try { const v = JSON.parse(localStorage.getItem(key)); return v == null ? fallback : v; } catch (e) { return fallback; }
+  }
+  function saveJson(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch (e) { /* storage full */ } }
+  function esc(v) {
+    return String(v == null ? "" : v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+  function setStatus(node, msg, type) {
+    node.textContent = msg || "";
+    node.classList.remove("ok", "error");
+    if (type) node.classList.add(type);
+  }
+  const toInt = (v, d) => { const n = parseInt(v, 10); return Number.isFinite(n) ? n : (d || 0); };
+  const toNum = v => { const n = parseFloat(String(v == null ? "" : v).replace(/[$,]/g, "")); return Number.isFinite(n) ? n : 0; };
+  const isUnlocked = () => !!(session && session.userToken);
+  const isAdmin = () => isUnlocked() && session.user.role === "admin";
+  const anyModalOpen = () => !$("itemModal").classList.contains("hidden") || !$("deviceModal").classList.contains("hidden");
+  const visible = id => !$(id).classList.contains("hidden");
+
+  function normalizeUpc(code) {
+    let c = String(code || "").trim();
+    if (/^\d{13}$/.test(c) && c.startsWith("0")) c = c.slice(1);   // UPC-A read as EAN-13
+    return c;
+  }
+  function shortLoc(l) { return { "Coffee Shop": "Shop", "Office Stock": "Office" }[l] || l; }
+
+  /***************
+   * SERVER
+   ***************/
+  async function api(method, path, body) {
+    const headers = { "Content-Type": "application/json" };
+    if (deviceToken) headers["X-Device-Token"] = deviceToken;
+    if (session && session.userToken) headers["X-User-Token"] = session.userToken;
+    let res;
+    try {
+      res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined, cache: "no-store" });
+    } catch (e) {
+      setOnline(false);
+      const err = new Error("Can't reach the inventory server");
+      err.offline = true;
+      throw err;
+    }
+    setOnline(true);
+    const data = await res.json().catch(() => ({ ok: false, error: "Bad server response" }));
+    if (res.status === 401 && /isn't registered|removed/.test(data.error || "")) {
+      deviceToken = ""; localStorage.removeItem(K.device);
+      showScreen("register");
+    } else if (res.status === 401 && isUnlocked()) {
+      clearSession(); showScreen("lock");
+    }
+    if (!res.ok || data.ok === false) {
+      const err = new Error(data.error || ("HTTP " + res.status));
+      err.status = res.status;
+      throw err;
+    }
+    return data;
+  }
+
+  /***************
+   * DATA
+   ***************/
+  function emptyStock() { const s = {}; LOCATIONS.forEach(l => { s[l] = 0; }); return s; }
+  function fallbackLocation() { return LOCATIONS.includes("Office Stock") ? "Office Stock" : LOCATIONS[0]; }
+
+  function normalizeItem(raw, key) {
+    const upc = normalizeUpc(raw.upc || raw.UPC || key);
+    const type = raw.type === "case" ? "case" : "unit";
+    const stock = emptyStock();
+    if (type !== "case") {
+      if (raw.stock && typeof raw.stock === "object") {
+        Object.keys(raw.stock).forEach(l => { const loc = LOCATIONS.includes(l) ? l : fallbackLocation(); stock[loc] += Math.max(0, toInt(raw.stock[l])); });
+      } else {
+        const given = raw.location || raw.Location;
+        const loc = LOCATIONS.includes(given) ? given : fallbackLocation();
+        stock[loc] = Math.max(0, toInt(raw.qty != null ? raw.qty : raw.Qty));
+      }
+    }
+    return {
+      upc, type, name: String(raw.name || raw.Name || ""),
+      unitUpc: type === "case" ? normalizeUpc(raw.unitUpc) : "",
+      unitsPerCase: type === "case" ? Math.max(1, toInt(raw.unitsPerCase, 1)) : "",
+      category: String(raw.category || raw.Category || "Other"), brand: String(raw.brand || ""),
+      size: String(raw.size || raw.Size || ""), unit: String(raw.unit || raw.Unit || ""),
+      par: Math.max(0, toInt(raw.par != null ? raw.par : raw.Par)), reorder: Math.max(0, toInt(raw.reorder)),
+      cost: Math.max(0, toNum(raw.cost)), supplier: String(raw.supplier || ""), serving: String(raw.serving || ""),
+      sugarFree: raw.sugarFree === true || String(raw.sugarFree).toLowerCase() === "true",
+      notes: String(raw.notes || raw.Notes || ""), stock,
+      last_added: String(raw.last_added || ""), last_used: String(raw.last_used || ""),
+      last_moved: String(raw.last_moved || ""), updated_at: String(raw.updated_at || "")
+    };
+  }
+  function itemDef(item) { const d = Object.assign({}, item); delete d.stock; return d; }
+  const totalQty = it => (it && it.stock) ? Object.values(it.stock).reduce((a, b) => a + (Number(b) || 0), 0) : 0;
+  const qtyAt = (it, l) => (it && it.stock) ? (Number(it.stock[l]) || 0) : 0;
+  function stockLevel(it) {
+    const q = totalQty(it);
+    if (q === 0) return "zero";
+    if ((it.par > 0 && q < it.par) || (it.reorder > 0 && q <= it.reorder)) return "low";
+    return "ok";
+  }
+  const items = () => Object.values(inventory);
+
+  function loadServerState(data) {
+    if (data.locations && data.locations.length) LOCATIONS = data.locations;
+    const fresh = {};
+    (data.items || []).forEach(raw => { const n = normalizeItem(raw, raw.upc); if (n.upc) fresh[n.upc] = n; });
+    // Re-apply anything not yet accepted by the server.
+    Object.values(pending.items).forEach(def => {
+      fresh[def.upc] = normalizeItem(Object.assign({}, def, { stock: fresh[def.upc] ? fresh[def.upc].stock : emptyStock() }));
+    });
+    pending.deletes.forEach(u => delete fresh[u]);
+    inventory = fresh;
+    pending.ops.forEach(applyOpLocally);
+    saveJson(K.cache, { items: Object.values(inventory).map(i => i), locations: LOCATIONS });
+    if (data.device) { device = data.device; }
+  }
+
+  function applyOpLocally(op) {
+    const it = inventory[op.upc];
+    if (!it || op.kind === "unknown") return 0;
+    const before = qtyAt(it, op.location);
+    const after = op.kind === "set" ? Math.max(0, toInt(op.value)) : Math.max(0, before + toInt(op.value));
+    it.stock[op.location] = after;
+    return after - before;
+  }
+
+  function newId() { return (device ? "t" + device.id : "t") + "-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 8); }
+
+  // Every count change goes through here: applied on screen at once, queued for the server.
+  function recordOp(kind, upc, location, value, note, extra) {
+    const op = Object.assign({ id: newId(), ts: new Date().toISOString(), kind, upc, location, value, note }, extra || {});
+    if (isUnlocked()) op.userToken = session.userToken;
+    const applied = applyOpLocally(op);
+    pending.ops.push(op);
+    saveJson(K.pending, pending);
+    scheduleSync(400);
+    return { op, applied };
+  }
+  function queueItem(item) {
+    item.updated_at = new Date().toISOString();
+    pending.items[item.upc] = Object.assign(itemDef(item), isUnlocked() ? { _auth: session.userToken } : {});
+    pending.deletes = pending.deletes.filter(u => u !== item.upc);
+    saveJson(K.pending, pending);
+    scheduleSync(400);
+  }
+  function queueDelete(upc) {
+    delete pending.items[upc];
+    pending.ops = pending.ops.filter(o => o.upc !== upc);
+    if (!pending.deletes.includes(upc)) pending.deletes.push(upc);
+    saveJson(K.pending, pending);
+    scheduleSync(400);
+  }
+  const pendingCount = () => pending.ops.length + Object.keys(pending.items).length + pending.deletes.length;
+
+  /***************
+   * SYNC
+   ***************/
+  function scheduleSync(ms) { clearTimeout(syncTimer); syncTimer = setTimeout(syncNow, ms == null ? 400 : ms); }
+
+  async function syncNow() {
+    if (!deviceToken) return;
+    if (syncing) { syncAgain = true; return; }
+    syncing = true;
+    const sentOps = pending.ops.slice();
+    const sentItems = Object.assign({}, pending.items);
+    const sentDeletes = pending.deletes.slice();
+    try {
+      const data = await api("POST", "/api/sync", { ops: sentOps, items: Object.values(sentItems), deletes: sentDeletes });
+      const sentIds = new Set(sentOps.map(o => o.id));
+      pending.ops = pending.ops.filter(o => !sentIds.has(o.id));
+      Object.keys(sentItems).forEach(u => { if (pending.items[u] && pending.items[u].updated_at === sentItems[u].updated_at) delete pending.items[u]; });
+      pending.deletes = pending.deletes.filter(u => !sentDeletes.includes(u));
+      saveJson(K.pending, pending);
+      const rejected = Object.entries(data.results || {}).filter(([, r]) => !r.ok);
+      if (rejected.length) showToast("warn", `${rejected.length} change(s) not accepted`, rejected[0][1].error);
+      // Keep the on-screen feed in step with what the server actually applied.
+      Object.entries(data.results || {}).forEach(([id, r]) => {
+        const f = feed.find(x => x.opId === id);
+        if (f && r.ok && typeof r.applied === "number") { f.applied = r.applied; f.result = r.result; }
+        if (f && !r.ok) { f.rejected = r.error; }
+      });
+      saveJson(K.feed, feed);
+      loadServerState(data);
+      renderAll();
+    } catch (e) {
+      if (!e.offline) console.warn("sync:", e.message);
+    } finally {
+      syncing = false;
+      updateSyncBadges();
+      if (syncAgain) { syncAgain = false; scheduleSync(300); }
+    }
+  }
+
+  function setOnline(v) { if (online !== v) { online = v; updateSyncBadges(); } }
+  function updateSyncBadges() {
+    const n = pendingCount();
+    const [text, cls] = !online ? [n ? `Offline • ${n} waiting` : "Offline", "error"]
+      : n ? [`${n} syncing…`, "warn"] : ["Synced", "ok"];
+    ["lockSync", "mainSync"].forEach(id => { const b = $(id); b.textContent = text; b.className = "badge " + cls; });
+  }
+
+  /***************
+   * SCREENS
+   ***************/
+  function showScreen(name) {
+    ["setupScreen", "registerScreen", "lockScreen", "mainScreen"].forEach(id => $(id).classList.add("hidden"));
+    $(name + "Screen").classList.remove("hidden");
+    if (name === "lock") { pinEntry = ""; renderPinDots(); renderLock(); }
+    if (name === "main") { renderMain(); }
+  }
+
+  function fillLocationSelects() {
+    document.querySelectorAll("select.loc-select").forEach(sel => {
+      const prev = sel.value;
+      const all = sel.getAttribute("data-all");
+      sel.innerHTML = (all ? `<option value="">${esc(all)}</option>` : "") + LOCATIONS.map(l => `<option value="${esc(l)}">${esc(l)}</option>`).join("");
+      if (prev !== "" && LOCATIONS.includes(prev)) sel.value = prev;
+    });
+  }
+
+  function renderAll() {
+    if (visible("lockScreen")) renderLock();
+    if (visible("mainScreen")) renderMain();
+    updateSyncBadges();
+  }
+
+  /***************
+   * SETUP / REGISTER
+   ***************/
+  $("setupBtn").addEventListener("click", async () => {
+    const name = $("setupName").value.trim(), pin = $("setupPin").value.trim();
+    if (!name) return setStatus($("setupStatus"), "Enter your name.", "error");
+    if (!/^\d{4,8}$/.test(pin)) return setStatus($("setupStatus"), "PIN must be 4–8 digits.", "error");
+    if (pin !== $("setupPin2").value.trim()) return setStatus($("setupStatus"), "PINs don't match.", "error");
+    try {
+      const d = await api("POST", "/api/setup", { name, pin, deviceName: $("setupDevice").value.trim() || "Office Tablet",
+        location: $("setupLocation").value, settings: { defaultMode: "in" } });
+      onRegistered(d);
+    } catch (e) { setStatus($("setupStatus"), e.message, "error"); }
+  });
+
+  $("regBtn").addEventListener("click", async () => {
+    try {
+      const d = await api("POST", "/api/devices/register", { pin: $("regPin").value.trim(), deviceName: $("regName").value.trim(),
+        location: $("regLocation").value, settings: { defaultMode: $("regMode").value } });
+      onRegistered(d);
+    } catch (e) { setStatus($("regStatus"), e.message, "error"); }
+  });
+
+  function onRegistered(d) {
+    deviceToken = d.deviceToken;
+    localStorage.setItem(K.device, deviceToken);
+    device = d.device;
+    LOCATIONS = d.locations || LOCATIONS;
+    pending = { ops: [], items: {}, deletes: [] }; feed = [];
+    saveJson(K.pending, pending); saveJson(K.feed, feed);
+    fillLocationSelects();
+    syncNow();
+    showScreen("lock");
+    showToast("info", `${device.name} is connected`, "Enter your PIN to start.");
+  }
+
+  /***************
+   * LOCK SCREEN / PIN
+   ***************/
+  let pinEntry = "";
+  function renderPinDots() {
+    const n = Math.max(4, pinEntry.length);
+    $("pinDots").innerHTML = Array.from({ length: n }, (_, i) => `<span class="pin-dot ${i < pinEntry.length ? "filled" : ""}"></span>`).join("");
+  }
+  $("pinPad").addEventListener("click", e => {
+    const k = e.target.closest("button"); if (!k) return;
+    const key = k.getAttribute("data-k");
+    if (key === "del") pinEntry = pinEntry.slice(0, -1);
+    else if (key === "go") return unlock();
+    else if (pinEntry.length < 8) pinEntry += key;
+    renderPinDots();
+  });
+
+  async function unlock() {
+    const pin = pinEntry;
+    pinEntry = ""; renderPinDots();
+    if (pin.length < 4) return setStatus($("lockStatus"), "Enter your PIN.", "error");
+    setStatus($("lockStatus"), "Checking…", null);
+    try {
+      const d = await api("POST", "/api/unlock", { pin });
+      session = { userToken: d.userToken, user: d.user };
+      saveJson(K.user, session);
+      device = d.device;
+      setStatus($("lockStatus"), "", null);
+      mode = device.settings.defaultMode || "in";
+      $("scanLocation").value = device.location;   // each unlock starts at this tablet's own location
+      lastActivity = Date.now();
+      showScreen("main");
+      syncNow();
+    } catch (e) {
+      setStatus($("lockStatus"), e.offline ? "Server unreachable — can't unlock right now. Scanners still work." : e.message, "error");
+    }
+  }
+
+  function clearSession() { session = null; localStorage.removeItem(K.user); }
+
+  async function lock(endShift) {
+    const tokenWas = session && session.userToken;
+    clearSession();
+    closeItemModal(); $("deviceModal").classList.add("hidden");
+    showScreen("lock");
+    try {
+      const headers = { "Content-Type": "application/json", "X-Device-Token": deviceToken };
+      if (tokenWas) headers["X-User-Token"] = tokenWas;
+      const r = await fetch("/api/lock", { method: "POST", headers, body: JSON.stringify({ endShift: !!endShift }) });
+      const d = await r.json();
+      if (d.device) { device = d.device; renderLock(); }
+    } catch (e) { /* offline: the session expires on its own */ }
+  }
+  $("lockBtn").addEventListener("click", () => lock(false));
+  $("endShiftBtn").addEventListener("click", () => {
+    if (confirm(`End ${device && device.shift ? device.shift.name + "'s" : "the"} shift on this tablet? Scans won't be credited to anyone until the next person unlocks.`)) lock(true);
+  });
+
+  function renderLock() {
+    if (!device) return;
+    $("lockDeviceName").textContent = device.name;
+    $("lockLocation").textContent = "📍 " + device.location;
+    $("lockShift").textContent = device.shift ? device.shift.name : "Nobody";
+    $("endShiftBtn").classList.toggle("hidden", !device.shift);
+    const s = device.settings || {};
+    const parts = [];
+    if (s.outPrefix || s.inPrefix) parts.push("Scanners work while locked.");
+    parts.push(`Scans without a prefix count as ${s.defaultMode === "out" ? "OUT (used)" : "IN (received)"}.`);
+    if (!device.shift) parts.push("Unlock to start your shift so scans are credited to you.");
+    $("lockScanHint").textContent = parts.join(" ");
+    renderFeed($("lockFeed"), 6);
+  }
+
+  // Auto-lock when idle.
+  ["pointerdown", "keydown"].forEach(ev => window.addEventListener(ev, () => { lastActivity = Date.now(); }, true));
+  setInterval(() => {
+    if (!isUnlocked() || !device) return;
+    const secs = (device.settings && device.settings.autoLockSeconds) || 120;
+    if (Date.now() - lastActivity > secs * 1000 && !anyModalOpen()) lock(false);
+  }, 5000);
+
+  /***************
+   * SCANNER INPUT (USB / Bluetooth keyboard-wedge scanners)
+   * Scanners "type" very fast and end with Enter. A fast burst is treated as a scan wherever focus is;
+   * slow typing is left alone. Programmable prefixes tell the trash-can scanner (OUT) from the handheld (IN).
+   ***************/
+  const burst = { chars: "", first: 0, last: 0, target: null, before: null, pinBefore: "" };
+  window.addEventListener("keydown", e => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const t = performance.now();
+    if (e.key === "Enter") {
+      const n = burst.chars.length;
+      const avg = n > 1 ? (burst.last - burst.first) / (n - 1) : 999;
+      const isScan = n >= 4 && avg < 45 && t - burst.last < 200;
+      if (isScan) {
+        e.preventDefault(); e.stopPropagation();
+        if (burst.target && burst.before !== null && "value" in burst.target) burst.target.value = burst.before;
+        if (visible("lockScreen")) { pinEntry = burst.pinBefore; renderPinDots(); }
+        const code = burst.chars;
+        burst.chars = "";
+        handleScan(code);
+      } else if (visible("lockScreen") && !isFormField(e.target) && /^\d{4,8}$/.test(pinEntry)) {
+        e.preventDefault(); unlock();   // hardware keyboard PIN entry
+      }
+      burst.chars = "";
+      return;
+    }
+    if (e.key.length !== 1) return;
+    if (t - burst.last > 120) {          // start of a new burst
+      burst.chars = ""; burst.first = t; burst.target = e.target;
+      burst.before = isFormField(e.target) ? e.target.value : null;
+      burst.pinBefore = pinEntry;
+    }
+    burst.chars += e.key; burst.last = t;
+    if (visible("lockScreen") && !isFormField(e.target) && /\d/.test(e.key) && pinEntry.length < 8) { pinEntry += e.key; renderPinDots(); }
+  }, true);
+  function isFormField(t) { return t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA"); }
+
+  function handleScan(raw) {
+    lastActivity = Date.now();
+    const s = (device && device.settings) || {};
+    let code = String(raw).trim(), forced = null;
+    if (s.outPrefix && code.startsWith(s.outPrefix)) { forced = "out"; code = code.slice(s.outPrefix.length); }
+    else if (s.inPrefix && code.startsWith(s.inPrefix)) { forced = "in"; code = code.slice(s.inPrefix.length); }
+    code = normalizeUpc(code);
+    const route = forced || (visible("mainScreen") ? mode : (s.defaultMode || "in"));
+    $("scanTest").textContent = `Sent: "${raw}" → ${forced ? "prefix → " : "no prefix → "}${route.toUpperCase()} • barcode ${code}`;
+    if (!device) return;
+    if (visible("mainScreen") && (currentTab === "manage" || currentTab === "history")) {
+      return showToast("info", "Scanner test only", `${route.toUpperCase()} • ${code} — nothing was counted`);
+    }
+    if (!/^\d{6,14}$/.test(code)) return showToast("warn", "That's not a product barcode", raw);
+    if (anyModalOpen()) return showToast("warn", "Finish the open form first", "Scan ignored.");
+    if (!forced && visible("mainScreen") && currentTab === "move") { $("moveUpc").value = code; return lookupMove(); }
+    if (!forced && visible("mainScreen") && currentTab === "inventory") { $("invSearch").value = code; return renderInventory(); }
+    if (route === "out") scanOut(code); else scanIn(code);
+  }
+
+  function scanLocation() {
+    if (visible("mainScreen") && $("scanLocation").value) return $("scanLocation").value;
+    return (device && device.location) || LOCATIONS[0];
+  }
+
+  function resolveCase(upc) {
+    const it = inventory[upc];
+    if (!it || it.type !== "case") return { target: it, units: 1, label: "" };
+    const unit = inventory[it.unitUpc];
+    return { target: unit, units: it.unitsPerCase || 1, label: ` (case of ${it.unitsPerCase})`, missingUnit: !unit ? it.unitUpc : null };
+  }
+
+  function scanIn(upc, qty) {
+    qty = Math.max(1, toInt(qty, 1));
+    if (!inventory[upc]) {
+      if (isUnlocked()) return openNewItem(upc, qty);
+      recordOp("unknown", upc, scanLocation(), 0, "unknown");
+      return showToast("warn", "New barcode — not counted", "Unlock and scan it again to add it.");
+    }
+    const { target, units, label, missingUnit } = resolveCase(upc);
+    if (missingUnit) return showToast("warn", "Case's unit item is missing", "Ask a manager to fix case " + upc);
+    const loc = scanLocation();
+    const { op, applied } = recordOp("add", target.upc, loc, units * qty, "scan-in");
+    addFeed(op, target, applied, `${label}`);
+    showToast("in", `＋${applied} ${target.name}${label}`, `${loc} now ${qtyAt(target, loc)} • total ${totalQty(target)}`);
+  }
+
+  function scanOut(upc, qty) {
+    qty = Math.max(1, toInt(qty, 1));
+    if (!inventory[upc]) {
+      recordOp("unknown", upc, scanLocation(), 0, "unknown");
+      return showToast("warn", "Unknown barcode — not counted", "Add it with Scan IN first. Logged for the manager.");
+    }
+    const { target, units, label, missingUnit } = resolveCase(upc);
+    if (missingUnit) return showToast("warn", "Case's unit item is missing", "Ask a manager to fix case " + upc);
+    const loc = scanLocation();
+    const before = qtyAt(target, loc);
+    const { op, applied } = recordOp("add", target.upc, loc, -units * qty, "scan-out");
+    addFeed(op, target, applied, label);
+    if (before === 0) {
+      showToast("warn", `${target.name}: count was already 0 at ${loc}`, "Logged anyway — a manager should recount it.");
+    } else {
+      const lvl = stockLevel(target);
+      showToast("out", `−${-applied} ${target.name}${label}`,
+        `${loc} now ${qtyAt(target, loc)}${lvl === "zero" ? " • OUT OF STOCK" : lvl === "low" ? " • below par, reorder" : ""}`);
+    }
+  }
+
+  /***************
+   * FEED + UNDO
+   ***************/
+  function addFeed(op, item, applied, label) {
+    feed.unshift({ opId: op.id, ts: op.ts, upc: item.upc, name: item.name + (label || ""), location: op.location,
+                   applied, note: op.note, who: isUnlocked() ? session.user.name : (device.shift ? device.shift.name : "") });
+    feed = feed.slice(0, 40);
+    saveJson(K.feed, feed);
+    renderFeeds();
+  }
+
+  function renderFeed(node, limit) {
+    const rows = feed.slice(0, limit);
+    if (!rows.length) { node.innerHTML = '<div class="small-text">Nothing yet.</div>'; return; }
+    node.innerHTML = rows.map((f, i) => {
+      const d = f.applied || 0;
+      const cls = d > 0 ? "plus" : d < 0 ? "minus" : "zero";
+      const canUndo = !f.undone && !f.rejected && f.note !== "undo" && d !== 0 && Date.now() - Date.parse(f.ts) < UNDO_WINDOW_MS;
+      const when = new Date(f.ts).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+      return `<div class="feed-row ${f.undone ? "undone" : ""}">
+        <div class="delta ${cls}">${d > 0 ? "+" + d : d}</div>
+        <div class="what"><strong>${esc(f.name)}</strong>
+          <span class="small-text">${esc(f.location)} • ${esc(when)}${f.who ? " • " + esc(f.who) : ""}${f.note === "undo" ? " • undo" : ""}${f.rejected ? " • ⚠ " + esc(f.rejected) : ""}</span></div>
+        ${canUndo ? `<button class="btn secondary undo-btn" data-i="${i}" style="flex:0 0 auto;padding:8px 14px;">Undo</button>` : ""}
+      </div>`;
+    }).join("");
+    node.querySelectorAll(".undo-btn").forEach(b => b.addEventListener("click", () => undo(feed[toInt(b.getAttribute("data-i"))])));
+  }
+  function renderFeeds() { renderFeed($("lockFeed"), 6); renderFeed($("mainFeed"), 15); }
+
+  function undo(f) {
+    if (!f || f.undone) return;
+    const item = inventory[f.upc];
+    if (!item) return;
+    const { op, applied } = recordOp("add", f.upc, f.location, -f.applied, "undo", { undoOf: f.opId });
+    f.undone = true;
+    addFeed(op, item, applied, "");
+    showToast("info", `Undone: ${f.name}`, `${f.location} now ${qtyAt(item, f.location)}`);
+  }
+
+  /***************
+   * TOAST
+   ***************/
+  let toastTimer = null;
+  function showToast(kind, title, sub) {
+    const t = $("toast");
+    t.className = "show " + kind;
+    t.innerHTML = esc(title) + (sub ? `<small>${esc(sub)}</small>` : "");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => { t.className = ""; }, kind === "warn" ? 5000 : 3000);
+    beep(kind === "warn" ? 300 : kind === "out" ? 700 : 1100);
+  }
+  function beep(freq) {
+    try {
+      const C = window.AudioContext || window.webkitAudioContext; if (!C) return;
+      beep.ctx = beep.ctx || new C();
+      const o = beep.ctx.createOscillator(), g = beep.ctx.createGain();
+      o.frequency.value = freq; g.gain.value = 0.08; o.connect(g); g.connect(beep.ctx.destination);
+      o.start(); o.stop(beep.ctx.currentTime + (freq < 500 ? 0.35 : 0.1));
+    } catch (e) { /* best effort */ }
+  }
+
+  /***************
+   * MAIN SCREEN
+   ***************/
+  let currentTab = "scan";
+  $("tabs").addEventListener("click", e => {
+    const b = e.target.closest(".tab"); if (!b) return;
+    showTab(b.getAttribute("data-tab"));
+  });
+  function showTab(name) {
+    currentTab = name;
+    document.querySelectorAll(".tab").forEach(t => t.classList.toggle("active", t.getAttribute("data-tab") === name));
+    document.querySelectorAll(".tab-panel").forEach(p => p.classList.add("hidden"));
+    $("tab-" + name).classList.remove("hidden");
+    if (name === "inventory") renderInventory();
+    if (name === "history") loadHistory();
+    if (name === "manage") loadManage();
+  }
+
+  function renderMain() {
+    if (!session) return;
+    $("mainWho").textContent = `${session.user.name}${isAdmin() ? " (manager)" : ""} • ${device ? device.name + " • " + device.location : ""}`;
+    document.querySelectorAll(".admin-only").forEach(n => n.classList.toggle("hidden", !isAdmin()));
+    if (!isAdmin() && (currentTab === "history" || currentTab === "manage")) showTab("scan");
+    if (!$("scanLocation").value && device) $("scanLocation").value = device.location;
+    renderMode();
+    renderFeeds();
+    if (currentTab === "inventory") renderInventory();
+  }
+
+  document.querySelectorAll(".mode-btn").forEach(b => b.addEventListener("click", () => { mode = b.getAttribute("data-mode"); renderMode(); }));
+  function renderMode() {
+    document.querySelectorAll(".mode-btn").forEach(b => b.classList.toggle("active", b.getAttribute("data-mode") === mode));
+    const s = (device && device.settings) || {};
+    $("modeHint").textContent = (s.inPrefix || s.outPrefix)
+      ? "Prefixed scanners always go their own way; this toggle is for typed UPCs and unprefixed scans."
+      : `Scans count as ${mode === "in" ? "IN (received)" : "OUT (used)"} while this is selected.`;
+  }
+
+  function submitManual() {
+    const upc = normalizeUpc($("manualUpc").value);
+    const qty = Math.max(1, toInt($("manualQty").value, 1));
+    if (!/^\d{4,14}$/.test(upc)) return showToast("warn", "Enter a UPC (numbers only)");
+    $("manualUpc").value = ""; $("manualQty").value = "1";
+    if (mode === "out") scanOut(upc, qty); else scanIn(upc, qty);
+  }
+  $("manualBtn").addEventListener("click", submitManual);
+  $("manualUpc").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); submitManual(); } });
+
+  let searchT = null;
+  $("nameSearch").addEventListener("input", () => {
+    clearTimeout(searchT);
+    searchT = setTimeout(() => {
+      const q = $("nameSearch").value.trim().toLowerCase();
+      const box = $("nameResults");
+      if (!q) return box.classList.add("hidden");
+      const hits = items().filter(i => [i.name, i.brand, i.category, i.upc].some(f => String(f || "").toLowerCase().includes(q))).slice(0, 15);
+      box.innerHTML = hits.length ? hits.map(i => `<div class="search-result-item" data-upc="${esc(i.upc)}">
+          <div class="search-result-name">${esc(i.name)}</div>
+          <div class="search-result-details"><span>${esc(i.brand)}</span><span>${esc(i.size)}</span><span>${i.type === "case" ? "case" : "on hand " + totalQty(i)}</span><span class="muted">${esc(i.upc)}</span></div>
+        </div>`).join("") : '<div class="search-empty">No matches.</div>';
+      box.classList.remove("hidden");
+      box.querySelectorAll(".search-result-item").forEach(n => n.addEventListener("click", () => {
+        $("manualUpc").value = n.getAttribute("data-upc");
+        $("nameSearch").value = ""; box.classList.add("hidden");
+        $("manualQty").focus(); $("manualQty").select();
+      }));
+    }, 200);
+  });
+
+  /***************
+   * MOVE
+   ***************/
+  function lookupMove() {
+    const upc = normalizeUpc($("moveUpc").value);
+    $("moveInfo").classList.add("hidden"); moveTarget = null;
+    if (!inventory[upc]) return setStatus($("moveStatus"), `No item with UPC ${upc}.`, "error");
+    const { target, units } = resolveCase(upc);
+    if (!target) return setStatus($("moveStatus"), "That case's unit item is missing.", "error");
+    const sources = LOCATIONS.filter(l => qtyAt(target, l) > 0);
+    if (!sources.length) return setStatus($("moveStatus"), `${target.name} has nothing on hand to move.`, "error");
+    moveTarget = target;
+    $("moveName").textContent = target.name + (units > 1 ? ` (case = ${units})` : "");
+    $("moveOnHand").textContent = "On hand: " + LOCATIONS.map(l => `${l} ${qtyAt(target, l)}`).join(" • ");
+    $("moveFrom").innerHTML = sources.map(l => `<option value="${esc(l)}">${esc(l)} (${qtyAt(target, l)})</option>`).join("");
+    $("moveFrom").value = sources.reduce((a, b) => qtyAt(target, b) > qtyAt(target, a) ? b : a);
+    fillMoveTo();
+    $("moveQty").value = String(Math.min(units, qtyAt(target, $("moveFrom").value)));
+    $("moveInfo").classList.remove("hidden");
+    setStatus($("moveStatus"), "", null);
+  }
+  function fillMoveTo() {
+    const from = $("moveFrom").value;
+    $("moveTo").innerHTML = LOCATIONS.filter(l => l !== from).map(l => `<option value="${esc(l)}">${esc(l)}</option>`).join("");
+  }
+  $("moveFrom").addEventListener("change", fillMoveTo);
+  $("moveLookupBtn").addEventListener("click", lookupMove);
+  $("moveUpc").addEventListener("keydown", e => { if (e.key === "Enter") { e.preventDefault(); lookupMove(); } });
+  $("moveBtn").addEventListener("click", () => {
+    if (!moveTarget) return;
+    const from = $("moveFrom").value, to = $("moveTo").value, qty = toInt($("moveQty").value);
+    if (!to || to === from) return setStatus($("moveStatus"), "Pick a different destination.", "error");
+    if (qty < 1) return setStatus($("moveStatus"), "Enter how many.", "error");
+    if (qty > qtyAt(moveTarget, from)) return setStatus($("moveStatus"), `Only ${qtyAt(moveTarget, from)} at ${from}.`, "error");
+    const a = recordOp("add", moveTarget.upc, from, -qty, "move to " + to);
+    const b = recordOp("add", moveTarget.upc, to, qty, "move from " + from);
+    addFeed(a.op, moveTarget, a.applied, ""); addFeed(b.op, moveTarget, b.applied, "");
+    setStatus($("moveStatus"), `✅ Moved ${qty} × ${moveTarget.name}: ${from} → ${to}.`, "ok");
+    $("moveInfo").classList.add("hidden"); $("moveUpc").value = ""; moveTarget = null;
+  });
+
+  /***************
+   * INVENTORY
+   ***************/
+  function categoryClass(cat) {
+    const c = (cat || "").toLowerCase();
+    return "chip chip-cat-" + (["syrup", "milk", "topping"].includes(c) ? c : (c === "cup" || c === "cups") ? "cup" : "other");
+  }
+
+  function renderInventory() {
+    const q = $("invSearch").value.trim().toLowerCase();
+    const loc = $("invLocation").value;
+    const reorder = $("invReorder").checked;
+    $("invQtyHead").textContent = loc ? "@ " + shortLoc(loc) : "Total";
+    let list = items();
+    if (q) list = list.filter(i => [i.name, i.upc, i.brand, i.category, i.supplier].some(f => String(f || "").toLowerCase().includes(q)));
+    if (loc) list = list.filter(i => i.type !== "case" && qtyAt(i, loc) > 0);
+    if (reorder) list = list.filter(i => i.type !== "case" && stockLevel(i) !== "ok");
+    list.sort((a, b) => (a.name || "").localeCompare(b.name || ""));
+    $("newItemBtn").classList.toggle("hidden", !isUnlocked());
+    if (!list.length) {
+      $("invBody").innerHTML = `<tr><td colspan="8" class="small-text">${items().length ? "No items match." : "No items yet — scan something in."}</td></tr>`;
+      $("invStatus").textContent = "";
+      return;
+    }
+    let units = 0;
+    $("invBody").innerHTML = list.map(i => {
+      const isCase = i.type === "case";
+      const shown = loc ? qtyAt(i, loc) : totalQty(i);
+      if (!isCase) units += shown;
+      const lvl = isCase ? "" : stockLevel(i);
+      const where = isCase ? '<span class="small-text muted">—</span>' :
+        (LOCATIONS.filter(l => qtyAt(i, l) > 0).map(l => `<span class="stock-chip">${esc(shortLoc(l))} ${qtyAt(i, l)}</span>`).join("") || '<span class="small-text muted">none</span>');
+      const caseTag = isCase ? ` <span class="small-text" style="color:#38bdf8;">📦 case of ${esc(i.unitsPerCase)} × ${esc(inventory[i.unitUpc] ? inventory[i.unitUpc].name : "?")}</span>` : "";
+      const need = !isCase && lvl !== "ok" && i.par ? `<span class="small-text" style="color:#fbbf24;"> • order ${Math.max(0, i.par - totalQty(i))}</span>` : "";
+      return `<tr class="${lvl === "zero" ? "stock-zero" : lvl === "low" ? "stock-low" : ""}">
+        <td><strong>${esc(i.name || "(unnamed)")}</strong>${caseTag}${i.sugarFree ? ' <span class="small-text">· SF</span>' : ""}<br><span class="small-text">${esc(i.size)} ${esc(i.unit)}</span>${need}</td>
+        <td class="col-brand"><span class="small-text">${esc(i.brand || "—")}</span></td>
+        <td><div class="stock-chips">${where}</div></td>
+        <td class="col-upc"><span class="small-text">${esc(i.upc)}</span></td>
+        <td><span class="${categoryClass(i.category)}">${esc(i.category || "Other")}</span></td>
+        <td style="font-weight:700;">${isCase ? "—" : shown}</td>
+        <td>${i.par || "—"}</td>
+        <td>${isAdmin() ? `<button class="btn secondary edit-btn" data-upc="${esc(i.upc)}" style="padding:6px 12px;font-size:12px;">Edit</button>` : ""}</td>
+      </tr>`;
+    }).join("");
+    $("invBody").querySelectorAll(".edit-btn").forEach(b => b.addEventListener("click", () => openEditItem(b.getAttribute("data-upc"))));
+    $("invStatus").textContent = `${list.length} items • ${units} units${loc ? " at " + loc : ""}`;
+  }
+  ["invSearch", "invLocation", "invReorder"].forEach(id => $(id).addEventListener(id === "invSearch" ? "input" : "change", renderInventory));
+  $("newItemBtn").addEventListener("click", () => {
+    const upc = prompt("UPC for the new item (scan or type):");
+    if (!upc) return;
+    const u = normalizeUpc(upc);
+    if (inventory[u]) return showToast("warn", "That UPC already exists", inventory[u].name);
+    openNewItem(u, 0);
+  });
+
+  $("printBtn").addEventListener("click", () => {
+    const list = items().slice().sort((a, b) => (a.category || "").localeCompare(b.category || "") || (a.name || "").localeCompare(b.name || ""));
+    const units = list.filter(i => i.type !== "case");
+    const reorder = units.filter(i => stockLevel(i) !== "ok");
+    const head = ["Category", "Item", "Brand", "UPC", "Size"].concat(LOCATIONS, ["Total", "Par", "Order", "Supplier"]);
+    const row = i => [i.category, i.name, i.brand, i.upc, i.size].concat(LOCATIONS.map(l => qtyAt(i, l)),
+      [totalQty(i), i.par || "", i.par ? Math.max(0, i.par - totalQty(i)) || "" : "", i.supplier]);
+    const table = rows => `<table><thead><tr>${head.map(h => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${
+      rows.map(i => `<tr class="${stockLevel(i)}">${row(i).map(c => `<td>${esc(c)}</td>`).join("")}</tr>`).join("") || `<tr><td colspan="${head.length}">None</td></tr>`}</tbody></table>`;
+    const w = window.open("", "_blank");
+    if (!w) return alert("Allow pop-ups to print.");
+    w.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Brewtopia Inventory</title><style>
+      body{font-family:system-ui,sans-serif;margin:20px;color:#111} table{width:100%;border-collapse:collapse;font-size:12px;margin:8px 0 22px}
+      th,td{border:1px solid #d1d5db;padding:4px} th{background:#f3f4f6} tr.low td{background:#fef3c7} tr.zero td{background:#fee2e2}
+    </style></head><body><h1>Brewtopia Inventory</h1><div>${esc(new Date().toLocaleString())}</div>
+      <h2>Needs reorder (${reorder.length})</h2>${table(reorder)}<h2>All items</h2>${table(units)}</body></html>`);
+    w.document.close(); w.focus(); setTimeout(() => w.print(), 300);
+  });
+
+  /***************
+   * ITEM MODAL
+   ***************/
+  function refreshCategories(selected) {
+    const custom = [...new Set(items().map(i => i.category).filter(c => c && !STANDARD_CATEGORIES.includes(c)))].sort();
+    $("mCategory").innerHTML = ["Syrup", "Milk", "Topping", "Cup"].concat(custom, ["Other"]).map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join("");
+    $("mCategory").value = [...$("mCategory").options].some(o => o.value === selected) ? selected : "Other";
+    syncCat();
+  }
+  function syncCat() { $("mCustomCatWrap").style.display = $("mCategory").value === "Other" ? "block" : "none"; }
+  $("mCategory").addEventListener("change", syncCat);
+  function syncType() {
+    const isCase = $("mType").value === "case";
+    $("mCaseFields").classList.toggle("hidden", !isCase);
+    $("mQtyLabel").textContent = isCase ? "Cases received now" : "Received now";
+    $("mCountsWrap").classList.toggle("hidden", modalMode !== "edit" || isCase);
+    $("mReceiveWrap").classList.toggle("hidden", modalMode !== "create");
+  }
+  $("mType").addEventListener("change", syncType);
+
+  function fillModal(it) {
+    $("mName").value = it.name || ""; $("mType").value = it.type || "unit";
+    $("mUnitUpc").value = it.unitUpc || ""; $("mUnitsPerCase").value = it.unitsPerCase || "";
+    refreshCategories(it.category || "Syrup"); $("mCustomCat").value = "";
+    $("mBrand").value = it.brand || ""; $("mSize").value = it.size || ""; $("mUnit").value = it.unit || "";
+    $("mPar").value = it.par || ""; $("mReorder").value = it.reorder || ""; $("mCost").value = it.cost || "";
+    $("mSupplier").value = it.supplier || ""; $("mServing").value = it.serving || "";
+    $("mSugarFree").checked = !!it.sugarFree; $("mNotes").value = it.notes || "";
+    setStatus($("mStatus"), "", null);
+  }
+
+  async function openNewItem(upc, qty) {
+    modalMode = "create"; modalUpc = upc;
+    $("mLabel").textContent = "New item"; $("mTitle").textContent = "Describe this item";
+    $("mSubtitle").textContent = "New barcode. Fill this in once and it'll be recognized from now on.";
+    $("mUpc").value = upc; $("mUpc").readOnly = true;
+    fillModal({ type: "unit", category: "Syrup", unit: "bottle", par: 1 });
+    $("mQty").value = String(qty == null ? 1 : qty);
+    fillLocationSelects(); $("mReceiveLoc").value = scanLocation();
+    $("mDelete").classList.add("hidden");
+    syncType();
+    $("itemModal").classList.remove("hidden");
+    $("mName").focus();
+    setStatus($("mStatus"), "🔍 Looking up product…", null);
+    const info = await lookupProduct(upc);
+    if (modalUpc !== upc || !visible("itemModal")) return;
+    if (info && info.name) {
+      if (!$("mName").value) $("mName").value = info.name;
+      if (!$("mBrand").value) $("mBrand").value = info.brand;
+      if (!$("mSize").value) $("mSize").value = info.size;
+      if (!$("mServing").value) $("mServing").value = info.serving;
+      refreshCategories(info.category);
+      setStatus($("mStatus"), "✅ Found it — check the details.", "ok");
+    } else setStatus($("mStatus"), "Not in the product database — fill it in.", null);
+  }
+
+  function openEditItem(upc) {
+    const it = inventory[upc]; if (!it || !isAdmin()) return;
+    modalMode = "edit"; modalUpc = upc;
+    $("mLabel").textContent = "Edit item"; $("mTitle").textContent = it.name;
+    $("mSubtitle").textContent = "Changes apply on every tablet.";
+    $("mUpc").value = upc; $("mUpc").readOnly = true;
+    fillModal(it);
+    $("mCounts").innerHTML = LOCATIONS.map((l, n) => `<div><label>${esc(l)}</label><input class="m-count" id="mCount${n}" data-loc="${esc(l)}" type="number" min="0" value="${qtyAt(it, l)}" /></div>`).join("");
+    $("mDelete").classList.remove("hidden");
+    syncType();
+    $("itemModal").classList.remove("hidden");
+  }
+
+  function closeItemModal() { $("itemModal").classList.add("hidden"); modalUpc = null; }
+  $("mClose").addEventListener("click", closeItemModal);
+  $("mCancel").addEventListener("click", closeItemModal);
+
+  $("mSave").addEventListener("click", () => {
+    const upc = normalizeUpc($("mUpc").value);
+    const name = $("mName").value.trim();
+    if (!upc) return setStatus($("mStatus"), "UPC missing.", "error");
+    if (!name) return setStatus($("mStatus"), "Give it a name.", "error");
+    const type = $("mType").value;
+    const unitUpc = normalizeUpc($("mUnitUpc").value), per = toInt($("mUnitsPerCase").value);
+    let category = $("mCategory").value;
+    if (category === "Other" && $("mCustomCat").value.trim()) category = $("mCustomCat").value.trim();
+    const fields = { upc, name, type, category, unitUpc: type === "case" ? unitUpc : "", unitsPerCase: type === "case" ? per : "",
+      brand: $("mBrand").value.trim(), size: $("mSize").value.trim(), unit: $("mUnit").value.trim() || (type === "case" ? "case" : "bottle"),
+      par: Math.max(0, toInt($("mPar").value)), reorder: Math.max(0, toInt($("mReorder").value)), cost: Math.max(0, toNum($("mCost").value)),
+      supplier: $("mSupplier").value.trim(), serving: $("mServing").value.trim(), sugarFree: $("mSugarFree").checked, notes: $("mNotes").value.trim() };
+    if (type === "case") {
+      if (!unitUpc || unitUpc === upc) return setStatus($("mStatus"), "Enter the UPC of the single unit inside the case.", "error");
+      if (per < 1) return setStatus($("mStatus"), "Units per case must be at least 1.", "error");
+      if (inventory[unitUpc] && inventory[unitUpc].type === "case") return setStatus($("mStatus"), "The unit UPC is itself a case.", "error");
+      if (!inventory[unitUpc]) {
+        if (!confirm(`No item with UPC ${unitUpc} yet. Create it as the single unit?`)) return;
+        inventory[unitUpc] = normalizeItem(Object.assign({}, fields, { upc: unitUpc, type: "unit", unit: "bottle",
+          name: name.replace(/\s*[-–—]?\s*case$/i, "").trim() || name, cost: fields.cost ? +(fields.cost / per).toFixed(2) : 0,
+          notes: "Created from case " + upc }));
+        queueItem(inventory[unitUpc]);
+      }
+    }
+    if (modalMode === "create") {
+      if (inventory[upc]) return setStatus($("mStatus"), "That UPC already exists.", "error");
+      inventory[upc] = normalizeItem(fields);
+      queueItem(inventory[upc]);
+      const qty = Math.max(0, toInt($("mQty").value));
+      const loc = $("mReceiveLoc").value || scanLocation();
+      closeItemModal();
+      if (qty > 0) {
+        const target = type === "case" ? inventory[unitUpc] : inventory[upc];
+        const n = type === "case" ? qty * per : qty;
+        const { op, applied } = recordOp("add", target.upc, loc, n, "scan-in");
+        addFeed(op, target, applied, "");
+        showToast("in", `＋${applied} ${target.name} (new)`, `${loc} now ${qtyAt(target, loc)}`);
+      } else showToast("info", `${name} added`, "Count is 0 until you scan it in.");
+    } else {
+      const it = inventory[upc]; if (!it) return closeItemModal();
+      Object.assign(it, normalizeItem(Object.assign({}, fields, { stock: it.stock })));
+      queueItem(it);
+      if (type !== "case") {
+        document.querySelectorAll(".m-count").forEach(inp => {
+          const loc = inp.getAttribute("data-loc"), v = Math.max(0, toInt(inp.value));
+          if (v !== qtyAt(it, loc)) recordOp("set", upc, loc, v, "manual count");
+        });
+      }
+      closeItemModal();
+      showToast("info", "Saved", it.name);
+    }
+    renderAll();
+  });
+
+  $("mDelete").addEventListener("click", () => {
+    const it = inventory[modalUpc]; if (!it) return;
+    const cases = items().filter(i => i.type === "case" && i.unitUpc === it.upc).length;
+    if (!confirm(`Delete "${it.name}" on every tablet?${cases ? `\n${cases} case UPC(s) point at it and will stop working.` : ""}`)) return;
+    delete inventory[it.upc];
+    queueDelete(it.upc);
+    closeItemModal(); renderAll();
+  });
+
+  async function lookupProduct(upc) {
+    try {
+      const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 6000);
+      const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(upc)}.json`, { signal: ctrl.signal });
+      clearTimeout(t);
+      if (!r.ok) return null;
+      const d = await r.json();
+      if (d.status !== 1 || !d.product) return null;
+      const p = d.product;
+      const all = ((p.categories || "") + " " + (p.product_name || "")).toLowerCase();
+      return {
+        name: p.product_name || p.product_name_en || p.generic_name || "",
+        brand: p.brands ? p.brands.split(",")[0].trim() : "",
+        size: String(p.quantity || ""), serving: String(p.serving_size || ""),
+        category: /syrup|flavor/.test(all) ? "Syrup" : /milk|cream|dairy/.test(all) ? "Milk" : /topping|sauce|whip/.test(all) ? "Topping" : /cup|lid/.test(all) ? "Cup" : "Other"
+      };
+    } catch (e) { return null; }
+  }
+
+  /***************
+   * HISTORY (manager)
+   ***************/
+  async function loadHistory() {
+    try {
+      if ($("histStaff").options.length <= 1) {
+        const s = await api("GET", "/api/staff");
+        $("histStaff").innerHTML = '<option value="">Everyone</option>' + s.staff.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
+      }
+      const kind = $("histKind").value;
+      const qs = new URLSearchParams({ limit: "500" });
+      if ($("histStaff").value) qs.set("staff", $("histStaff").value);
+      if (kind === "set" || kind === "unknown") qs.set("kind", kind);
+      const d = await api("GET", "/api/history?" + qs);
+      let rows = d.entries;
+      if (kind === "in") rows = rows.filter(r => r.note === "scan-in");
+      if (kind === "out") rows = rows.filter(r => r.note === "scan-out");
+      if (kind === "move") rows = rows.filter(r => /^move/.test(r.note || ""));
+      $("histBody").innerHTML = rows.map(r => {
+        const when = new Date(r.receivedAt).toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+        let change = r.kind === "set" ? `set to ${r.result}` : r.kind === "unknown" ? "unknown barcode" : (r.applied > 0 ? "+" + r.applied : String(r.applied));
+        if (r.kind === "add" && r.applied !== r.value) change += ` <span class="small-text">(asked ${r.value})</span>`;
+        const note = r.note && !["scan-in", "scan-out"].includes(r.note) ? ` <span class="small-text">${esc(r.note)}</span>` : "";
+        return `<tr><td class="small-text">${esc(when)}</td><td>${esc(r.staff || "—")}</td><td>${esc(r.item || r.upc)}</td>
+          <td><strong>${change}</strong>${note}</td><td class="small-text">${esc(r.location || "")}</td><td class="col-upc small-text">${esc(r.device || "")}</td></tr>`;
+      }).join("") || '<tr><td colspan="6" class="small-text">No history yet.</td></tr>';
+    } catch (e) { showToast("warn", "Couldn't load history", e.message); }
+  }
+  ["histStaff", "histKind"].forEach(id => $(id).addEventListener("change", loadHistory));
+  $("histRefresh").addEventListener("click", loadHistory);
+
+  /***************
+   * MANAGE (manager)
+   ***************/
+  let devicesCache = [];
+  async function loadManage() {
+    try {
+      const [s, d] = await Promise.all([api("GET", "/api/staff"), api("GET", "/api/devices")]);
+      $("staffList").innerHTML = s.staff.map(p => `<div class="list-row">
+          <div class="grow"><strong>${esc(p.name)}</strong> <span class="small-text">${p.role === "admin" ? "Manager" : "Barista"}${p.active ? "" : " • disabled"}</span></div>
+          <button class="btn secondary staff-pin" data-id="${p.id}" style="flex:0 0 auto;padding:6px 10px;font-size:12px;">New PIN</button>
+          <button class="btn secondary staff-toggle" data-id="${p.id}" data-active="${p.active ? 1 : 0}" style="flex:0 0 auto;padding:6px 10px;font-size:12px;">${p.active ? "Disable" : "Enable"}</button>
+        </div>`).join("");
+      $("staffList").querySelectorAll(".staff-pin").forEach(b => b.addEventListener("click", async () => {
+        const pin = prompt("New 4–8 digit PIN:");
+        if (!pin) return;
+        try { await api("POST", "/api/staff/" + b.getAttribute("data-id"), { pin: pin.trim() }); showToast("info", "PIN changed"); }
+        catch (e) { showToast("warn", "PIN not changed", e.message); }
+      }));
+      $("staffList").querySelectorAll(".staff-toggle").forEach(b => b.addEventListener("click", async () => {
+        try { await api("POST", "/api/staff/" + b.getAttribute("data-id"), { active: b.getAttribute("data-active") !== "1" }); loadManage(); }
+        catch (e) { showToast("warn", "Not changed", e.message); }
+      }));
+      devicesCache = d.devices;
+      $("deviceList").innerHTML = d.devices.filter(x => !x.revoked).map(x => `<div class="list-row">
+          <div class="grow"><strong>${esc(x.name)}</strong>${device && x.id === device.id ? ' <span class="small-text">(this tablet)</span>' : ""}
+            <span class="small-text" style="display:block;">${esc(x.location)} • unprefixed = ${x.settings.defaultMode.toUpperCase()}${x.settings.outPrefix ? ` • OUT prefix "${esc(x.settings.outPrefix)}"` : ""}${x.settings.inPrefix ? ` • IN prefix "${esc(x.settings.inPrefix)}"` : ""}${x.shift ? " • on shift: " + esc(x.shift.name) : ""}</span></div>
+          <button class="btn secondary dev-edit" data-id="${x.id}" style="flex:0 0 auto;padding:6px 10px;font-size:12px;">Settings</button>
+        </div>`).join("") + '<p class="small-text">To add a tablet: open this same address on it and enter a manager PIN.</p>';
+      $("deviceList").querySelectorAll(".dev-edit").forEach(b => b.addEventListener("click", () => openDevice(toInt(b.getAttribute("data-id")))));
+    } catch (e) { showToast("warn", "Couldn't load settings", e.message); }
+  }
+
+  $("addStaffBtn").addEventListener("click", async () => {
+    const name = $("newStaffName").value.trim(), pin = $("newStaffPin").value.trim();
+    try {
+      await api("POST", "/api/staff", { name, pin, role: $("newStaffRole").value });
+      $("newStaffName").value = ""; $("newStaffPin").value = "";
+      setStatus($("staffStatus"), `✅ ${name} added.`, "ok");
+      $("histStaff").innerHTML = '<option value="">Everyone</option>';
+      loadManage();
+    } catch (e) { setStatus($("staffStatus"), e.message, "error"); }
+  });
+
+  function openDevice(id) {
+    const x = devicesCache.find(d => d.id === id); if (!x) return;
+    editingDevice = x;
+    fillLocationSelects();
+    $("dTitle").textContent = x.name; $("dName").value = x.name; $("dLocation").value = x.location;
+    $("dMode").value = x.settings.defaultMode; $("dOutPrefix").value = x.settings.outPrefix || "";
+    $("dInPrefix").value = x.settings.inPrefix || ""; $("dLock").value = x.settings.autoLockSeconds;
+    setStatus($("dStatus"), "", null);
+    $("deviceModal").classList.remove("hidden");
+  }
+  const closeDevice = () => $("deviceModal").classList.add("hidden");
+  $("dClose").addEventListener("click", closeDevice);
+  $("dCancel").addEventListener("click", closeDevice);
+  $("dSave").addEventListener("click", async () => {
+    const outP = $("dOutPrefix").value, inP = $("dInPrefix").value;
+    if (outP && inP && (outP.startsWith(inP) || inP.startsWith(outP))) return setStatus($("dStatus"), "The two prefixes must be different (and one can't start with the other).", "error");
+    if (/^\d/.test(outP) || /^\d/.test(inP)) return setStatus($("dStatus"), "Prefixes should start with a letter or symbol, not a number.", "error");
+    try {
+      await api("POST", "/api/devices/" + editingDevice.id, { name: $("dName").value, location: $("dLocation").value,
+        settings: { defaultMode: $("dMode").value, outPrefix: outP, inPrefix: inP, autoLockSeconds: toInt($("dLock").value, 120) } });
+      closeDevice();
+      const st = await api("GET", "/api/device"); device = st.device;
+      if (!$("scanLocation").value || editingDevice.id === device.id) $("scanLocation").value = device.location;
+      loadManage(); renderMain();
+    } catch (e) { setStatus($("dStatus"), e.message, "error"); }
+  });
+  $("dRemove").addEventListener("click", async () => {
+    if (!confirm(`Remove "${editingDevice.name}"? It will need a manager PIN to reconnect.`)) return;
+    try { await api("POST", "/api/devices/" + editingDevice.id, { revoked: true }); closeDevice(); loadManage(); }
+    catch (e) { setStatus($("dStatus"), e.message, "error"); }
+  });
+
+  $("backupBtn").addEventListener("click", async () => {
+    try {
+      const r = await fetch("/api/backup", { headers: { "X-Device-Token": deviceToken, "X-User-Token": session.userToken } });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const blob = await r.blob();
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `brewtopia-inventory-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    } catch (e) { showToast("warn", "Backup failed", e.message); }
+  });
+
+  $("importBtn").addEventListener("click", () => { $("importFile").value = ""; $("importFile").click(); });
+  $("importFile").addEventListener("change", () => {
+    const f = $("importFile").files[0]; if (!f) return;
+    const reader = new FileReader();
+    reader.onload = async () => {
+      try {
+        const list = parseImport(String(reader.result || ""));
+        const zero = $("importZero").checked;
+        if (!confirm(`Import ${list.length} items from "${f.name}"?\n${zero ? "Counts start at 0 (item details only)." : "Counts in the file will REPLACE current counts."}\nExisting items with the same UPC are updated.`)) return;
+        const d = await api("POST", "/api/import", { items: list, keepCounts: !zero });
+        loadServerState(d); renderAll();
+        setStatus($("importStatus"), `✅ Imported ${d.imported} items.`, "ok");
+      } catch (e) { setStatus($("importStatus"), "Import failed: " + e.message, "error"); }
+    };
+    reader.readAsText(f);
+  });
+
+  // Reads: this server's .json backups, the Dec-2026 phone app backups (embedded JSON),
+  // and the older phone app "Download HTML" tables.
+  function parseImport(text) {
+    let raw = [];
+    const trimmed = text.trim();
+    if (trimmed.startsWith("{")) {
+      const j = JSON.parse(trimmed);
+      raw = Array.isArray(j.items) ? j.items : Object.keys(j.items || {}).map(k => Object.assign({ upc: k }, j.items[k]));
+    } else {
+      const doc = new DOMParser().parseFromString(text, "text/html");
+      const node = doc.getElementById("brewtopia-data");
+      if (node) {
+        const j = JSON.parse(node.textContent);
+        raw = Object.keys(j.items || {}).map(k => Object.assign({ upc: k }, j.items[k]));
+      } else {
+        const table = doc.querySelector("table");
+        if (!table) throw new Error("No inventory found in that file.");
+        table.querySelectorAll("tbody tr").forEach(tr => {
+          const t = [...tr.querySelectorAll("td")].map(td => td.textContent.trim());
+          if (t.length < 8) return;
+          if (t.length >= 17) raw.push({ category: t[0], name: t[1], type: t[2], unitUpc: t[3], unitsPerCase: t[4], brand: t[5], location: t[6], upc: t[7], size: t[8], unit: t[9], qty: t[10], par: t[11], reorder: t[12], cost: t[13], supplier: t[14], serving: t[15], notes: t[16] });
+          else if (t.length >= 14) raw.push({ category: t[0], name: t[1], brand: t[2], location: t[3], upc: t[4], size: t[5], unit: t[6], qty: t[7], par: t[8], reorder: t[9], cost: t[10], supplier: t[11], serving: t[12], notes: t[13] });
+          else if (t.length >= 13) raw.push({ category: t[0], name: t[1], brand: t[2], upc: t[3], size: t[4], unit: t[5], qty: t[6], par: t[7], reorder: t[8], cost: t[9], supplier: t[10], serving: t[11], notes: t[12] });
+          else raw.push({ category: t[0], name: t[1], upc: t[2], size: t[3], unit: t[4], qty: t[5], par: t[6], notes: t[7] });
+        });
+      }
+    }
+    const out = raw.map(r => normalizeItem(r, r.upc)).filter(i => i.upc && i.name);
+    if (!out.length) throw new Error("No items found in that file.");
+    return out;
+  }
+
+  /***************
+   * STARTUP
+   ***************/
+  async function boot() {
+    const cache = loadJson(K.cache, null);
+    if (cache) { LOCATIONS = cache.locations || LOCATIONS; loadServerState({ items: cache.items, locations: cache.locations }); }
+    fillLocationSelects();
+    renderPinDots();
+    let status = null;
+    try { status = await api("GET", "/api/status"); } catch (e) { /* offline */ }
+    if (status) { LOCATIONS = status.locations; fillLocationSelects(); }
+    if (status && status.setupNeeded) return showScreen("setup");
+    if (!deviceToken) return showScreen("register");
+    try {
+      const st = await api("GET", "/api/state");
+      loadServerState(st);
+      device = st.device;
+    } catch (e) {
+      if (!deviceToken) return;   // was un-registered
+      device = device || loadJson("bi_device_cache", null);
+    }
+    if (device) saveJson("bi_device_cache", device);
+    if (!device) return showScreen("register");
+    fillLocationSelects();
+    $("scanLocation").value = device.location;
+    mode = (device.settings && device.settings.defaultMode) || "in";
+    if (isUnlocked()) { showScreen("main"); } else showScreen("lock");
+    if (pendingCount()) syncNow();
+    updateSyncBadges();
+  }
+
+  setInterval(() => { if (deviceToken && !syncing) syncNow(); }, SYNC_EVERY_MS);
+  window.addEventListener("online", () => syncNow());
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) syncNow(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") { closeItemModal(); closeDevice(); } });
+  boot();
+</script>
+</body>
+</html>

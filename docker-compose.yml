@@ -1,0 +1,17 @@
+services:
+  inventory:
+    build: .
+    container_name: brewtopia-inventory
+    restart: unless-stopped
+    ports:
+      # Only reachable from this machine; Tailscale Serve publishes it to your tailnet over HTTPS.
+      - "127.0.0.1:${INVENTORY_PORT:-8088}:8080"
+    environment:
+      LOCATIONS: "Coffee Shop,Office Stock"
+      TZ: "America/New_York"
+      BACKUP_KEEP: "30"
+    volumes:
+      - inventory-data:/data
+
+volumes:
+  inventory-data:
